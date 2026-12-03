@@ -1,0 +1,28 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Ackhaven</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body{{if .Bare}} class="bare"{{end}}>
+<a class="skip" href="#main-content">Skip to content</a>
+<header class="mast"><div class="mast-inner">
+<a class="wordmark" href="{{if .Bare}}/login{{else}}/{{end}}"><span aria-hidden="true">↳</span> Ackhaven</a>
+{{if not .Bare}}<nav aria-label="Deliveries"><a href="/"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>
+{{if not .Viewer}}<a href="/events"{{if eq .Nav "events"}} aria-current="page"{{end}}>Events</a>
+<a href="/queue"{{if eq .Nav "queue"}} aria-current="page"{{end}}>Queue</a>
+<a href="/sources"{{if eq .Nav "sources"}} aria-current="page"{{end}}>Sources</a>{{end}}
+<a href="/stats"{{if eq .Nav "stats"}} aria-current="page"{{end}}>Statistics</a></nav>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="exit">Sign out</button></form>{{end}}</div></header>
+{{if and (not .Bare) (not .Viewer)}}<div class="subbar"><nav aria-label="Tools"><a href="/test"{{if eq .Nav "test"}} aria-current="page"{{end}}>Test</a>
+<a href="/mirror"{{if eq .Nav "mirror"}} aria-current="page"{{end}}>Mirrors</a>
+<a href="/audit"{{if eq .Nav "audit"}} aria-current="page"{{end}}>Audit log</a> <a href="/users"{{if eq .Nav "users"}} aria-current="page"{{end}}>Users</a>
+<a href="/help"{{if eq .Nav "help"}} aria-current="page"{{end}}>Help</a></nav></div>{{end}}
+<main id="main-content" tabindex="-1"><h1>{{.Title}}</h1>
+{{if .Flash}}<p class="flash" role="status">{{.Flash}}</p>{{end}}
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{template "content" .}}
+</main><script src="/static/app.js"></script></body></html>{{end}}

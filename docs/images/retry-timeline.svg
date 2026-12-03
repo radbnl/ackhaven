@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="231" viewBox="0 0 920 231" role="img" aria-labelledby="title desc">
+<title id="title">Retry schedule for build-417</title>
+<desc id="desc">Example using the default backoff. Attempts at 09:00, 09:01 and 09:06 get 503. At 09:36 the fourth attempt gets 204. All four use the same event ID.</desc>
+<style>text{font-family:Arial,Helvetica,sans-serif}.head{font-family:Georgia,"Times New Roman",serif;font-weight:700}.bold{font-weight:700}.mono,.label{font-family:Menlo,Consolas,"Liberation Mono",monospace}.label{letter-spacing:1px;font-weight:700}</style>
+<rect x="1" y="1" width="918" height="229" rx="10" fill="#faf6eb" stroke="#c8c9b9"/>
+<text x="32" y="48" class="head" font-size="34" fill="#152f37" text-anchor="start">Retrying the same delivery</text>
+<text x="32" y="77" class="mono" font-size="17" fill="#465f62" text-anchor="start">X-Relay-Event-Id: build-417</text>
+<path d="M117 151H320" fill="none" stroke="#465f62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M313 147l7 4 -7 4" fill="none" stroke="#465f62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="176" y="135" width="86" height="32" rx="0" fill="#faf6eb" stroke="none"/>
+<text x="219" y="156" class="mono" font-size="16" fill="#465f62" text-anchor="middle">1 min</text>
+<text x="102" y="124" class="mono" font-size="21" fill="#152f37" text-anchor="middle">09:00</text>
+<rect x="20" y="178" width="166" height="30" rx="5" fill="#f8e6d4" stroke="none"/><path d="M40 192a5 5 0 1 0 -2 5m2 -9v4h-4" fill="none" stroke="#96401c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="48" y="198" class="mono" font-size="15" fill="#96401c" text-anchor="start">503  retry</text>
+<circle cx="102" cy="151" r="12" fill="#96401c"/>
+<text x="102" y="156" class="bold" font-size="14" fill="#fffdf5" text-anchor="middle">1</text>
+<path d="M352 151H555" fill="none" stroke="#465f62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M548 147l7 4 -7 4" fill="none" stroke="#465f62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="411" y="135" width="86" height="32" rx="0" fill="#faf6eb" stroke="none"/>
+<text x="454" y="156" class="mono" font-size="16" fill="#465f62" text-anchor="middle">5 min</text>
+<text x="337" y="124" class="mono" font-size="21" fill="#152f37" text-anchor="middle">09:01</text>
+<rect x="255" y="178" width="166" height="30" rx="5" fill="#f8e6d4" stroke="none"/><path d="M275 192a5 5 0 1 0 -2 5m2 -9v4h-4" fill="none" stroke="#96401c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="283" y="198" class="mono" font-size="15" fill="#96401c" text-anchor="start">503  retry</text>
+<circle cx="337" cy="151" r="12" fill="#96401c"/>
+<text x="337" y="156" class="bold" font-size="14" fill="#fffdf5" text-anchor="middle">2</text>
+<path d="M587 151H790" fill="none" stroke="#465f62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M783 147l7 4 -7 4" fill="none" stroke="#465f62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="646" y="135" width="86" height="32" rx="0" fill="#faf6eb" stroke="none"/>
+<text x="689" y="156" class="mono" font-size="16" fill="#465f62" text-anchor="middle">30 min</text>
+<text x="572" y="124" class="mono" font-size="21" fill="#152f37" text-anchor="middle">09:06</text>
+<rect x="490" y="178" width="166" height="30" rx="5" fill="#f8e6d4" stroke="none"/><path d="M510 192a5 5 0 1 0 -2 5m2 -9v4h-4" fill="none" stroke="#96401c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="518" y="198" class="mono" font-size="15" fill="#96401c" text-anchor="start">503  retry</text>
+<circle cx="572" cy="151" r="12" fill="#96401c"/>
+<text x="572" y="156" class="bold" font-size="14" fill="#fffdf5" text-anchor="middle">3</text>
+<text x="807" y="124" class="mono" font-size="21" fill="#152f37" text-anchor="middle">09:36</text>
+<rect x="725" y="178" width="166" height="30" rx="5" fill="#dfede1" stroke="none"/><path d="M736 193l3 3 6 -7" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="753" y="198" class="mono" font-size="15" fill="#176653" text-anchor="start">204  delivered</text>
+<circle cx="807" cy="151" r="12" fill="#176653"/>
+<text x="807" y="156" class="bold" font-size="14" fill="#fffdf5" text-anchor="middle">4</text>
+</svg>

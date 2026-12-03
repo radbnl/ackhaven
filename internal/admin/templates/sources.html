@@ -1,0 +1,27 @@
+{{define "content"}}{{with .Data}}
+<div class="toolbar">
+<form method="get" action="/sources" class="filter"><label>Search sources <input type="search" name="q" value="{{.Q}}" placeholder="name or destination"></label> <button>Search</button>{{if .Q}} <a href="/sources">Clear search</a>{{end}}</form>
+<a class="button" href="/sources/new">Add source</a>
+</div>
+<p><small>{{len .Rows}} of {{.Total}} sources. {{if .NoBase}} Only paths are shown because public_base_url is unset.{{end}}</small></p>
+<div class="scroll"><table class="sources">
+<tr><th>Source</th><th>State</th><th class="num">Pending</th><th class="num">Delivered</th><th class="num">Rejected</th><th>Last received</th><th></th></tr>
+{{range .Rows}}<tr class="mainrow{{if not .Enabled}} off{{end}}">
+<td>
+<a class="name" href="/sources/{{.ID}}">{{.Name}}</a>
+<span class="sub">{{if eq .Mode "passthrough"}}passthrough{{else}}queue{{end}} → {{.Target}}</span>
+</td>
+<td>{{if not .Enabled}}<span class="tag">disabled</span>{{else if .Paused}}<span class="tag warn">paused</span>{{else if .Stuck}}<span class="tag bad">stalled</span>{{else if .Pending}}<span class="tag pending">processing</span>{{else if not .VerificationIssue}}<span class="tag delivered">healthy</span>{{end}}
+{{if .Stats.OldestPendingAt}}<span class="sub">oldest pending {{age .OldestAge}}</span>{{end}}
+{{if eq .VerifyType "none"}}<span class="sub">Unsigned webhooks allowed</span>{{else if .VerifyType}}<span class="sub">verification: {{.VerifyType}}</span>{{end}}
+{{if .MirrorActive}}<span class="tag warn">mirroring until {{time .MirrorUntil}}</span>{{end}}
+{{if .VerificationIssue}}<a class="tag bad" href="/sources/{{.ID}}#verification">{{.VerificationIssue}}</a>{{end}}</td>
+<td class="num">{{if .Stats.Pending}}<a href="/events?source={{.Name}}&amp;status=pending">{{.Stats.Pending}}</a>{{else}}0{{end}}</td>
+<td class="num">{{if .Stats.Delivered}}<a href="/events?source={{.Name}}&amp;status=delivered">{{.Stats.Delivered}}</a>{{else}}0{{end}}</td>
+<td class="num">{{if .Stats.Rejected}}<a href="/events?source={{.Name}}&amp;status=rejected">{{.Stats.Rejected}}</a>{{else}}0{{end}}</td>
+<td>{{time .Stats.LastReceivedAt}}</td>
+<td class="rowactions"><a class="button quiet" href="/events?source={{.Name}}">Events</a> <a class="button" href="/sources/{{.ID}}">Manage</a></td>
+</tr>
+<tr class="urlrow{{if not .Enabled}} off{{end}}"><td colspan="7"><span class="copy"><span class="sub">Webhook URL</span><input type="text" readonly value="{{.URL}}" id="url-{{.ID}}" aria-label="Webhook URL for {{.Name}}"><button type="button" class="quiet" data-copy="url-{{.ID}}">Copy</button></span></td></tr>{{else}}<tr><td colspan="7">{{if .Q}}No sources match your search.{{else}}No sources yet. <a href="/sources/new">Add a source.</a>{{end}}</td></tr>{{end}}
+</table></div>
+{{end}}{{end}}

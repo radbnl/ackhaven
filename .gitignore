@@ -1,0 +1,9 @@
+config.yaml
+.env
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+/relay
+demo-lokaal/
+.DS_Store

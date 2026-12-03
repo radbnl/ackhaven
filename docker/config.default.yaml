@@ -1,0 +1,12 @@
+# Default configuration included in the container image. Override values with environment
+# variables or mount a configuration file at /etc/relay/config.yaml.
+require_database_encryption: true
+require_source_verification: true
+listen: ":8080"
+admin_listen: ":8081"
+public_base_url: ${PUBLIC_BASE_URL}
+db_path: "/data/relay.sqlite"
+relay_secret: ${RELAY_SECRET}
+mirror_secret: ${MIRROR_SECRET}
+admin_password_hash: ${ADMIN_PASSWORD_HASH}
+alert_url: ${ALERT_URL}

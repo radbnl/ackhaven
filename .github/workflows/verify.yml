@@ -1,0 +1,62 @@
+name: Verify
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: Check reachable Go vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          govulncheck ./...
+      - name: Build and verify container
+        shell: bash
+        run: |
+          set -eu
+          cp docker/config.default.yaml config.yaml
+          export RELAY_SECRET="$(openssl rand -hex 32)"
+          STAGE_SIGNING_KEY="$(openssl rand -hex 32)"
+          printf 'RELAY_SECRET=%s\nSTAGE_SIGNING_KEY=%s\nDATABASE_ENCRYPTION_KEY=%s\n' "$RELAY_SECRET" "$STAGE_SIGNING_KEY" "$(openssl rand -hex 32)" > .env
+          cat >> config.yaml <<'YAML'
+          sources:
+            - name: smoke
+              target: http://127.0.0.1:1/unavailable
+              id_header: X-Delivery-ID
+              verify_type: hmac_sha256
+              verify_header: X-Signature
+              verify_encoding: hex
+              verify_secret: ${STAGE_SIGNING_KEY}
+          YAML
+          docker compose config --quiet
+          docker compose -f docker-compose.portainer.yml config --quiet
+          TRAEFIK_HOST=hooks.example.org docker compose -f docker-compose.portainer.yml -f docker-compose.traefik.yml config --format json |
+            jq -e '[.services.relay.ports[] | [.host_ip, .published, .target]] == [["0.0.0.0", "8081", 8081]]'
+          docker compose up --build --wait --wait-timeout 90
+          docker compose exec -T relay /relay check-config
+          endpoint=http://127.0.0.1:8080/in/smoke
+          body='{"event":"order.created"}'
+          signature="$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$STAGE_SIGNING_KEY" -r | cut -d' ' -f1)"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' --data-binary "$body" "$endpoint")" = 401
+          send() {
+            curl -fsS -H "X-Signature: $signature" -H 'X-Delivery-ID: smoke-001' --data-binary "$body" "$endpoint"
+          }
+          send | jq -e '.ok and .event_id == "smoke-001" and .duplicate == false'
+          docker compose restart relay
+          docker compose up --wait --wait-timeout 90
+          send | jq -e '.ok and .event_id == "smoke-001" and .duplicate == true'
+          curl -fsS http://127.0.0.1:8080/health | jq -e '.ok and .pending == 1'
+          docker compose cp relay:/relay "$RUNNER_TEMP/hooks-linux"
+          govulncheck -mode=binary "$RUNNER_TEMP/hooks-linux"
+      - if: always()
+        run: docker compose down --volumes

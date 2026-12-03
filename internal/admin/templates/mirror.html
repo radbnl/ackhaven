@@ -1,0 +1,7 @@
+{{define "content"}}{{with .Data}}
+<div class="scroll"><table><tr><th>Source</th><th>Succeeded</th><th>Failed</th><th>Dropped since startup</th></tr>
+{{range .Rows}}<tr><td>{{.Source}}</td><td>{{.OK}}</td><td>{{.Failed}}</td><td>{{.Dropped}}</td></tr>{{else}}<tr><td colspan="4">No sources are being mirrored.</td></tr>{{end}}</table></div>
+<h2>Recent mirror deliveries</h2>
+<div class="scroll"><table><tr><th>Time</th><th>Source</th><th>Event ID</th><th>Status</th><th>Duration</th><th>Error</th></tr>
+{{range .Entries}}<tr><td>{{time .At}}</td><td>{{.Source}}</td><td>{{.EventID}}</td><td>{{.StatusCode}}</td><td>{{.DurationMs}} ms</td><td><pre>{{.Error}}</pre></td></tr>{{else}}<tr><td colspan="6">No copies have been sent yet.</td></tr>{{end}}</table></div>
+{{end}}{{end}}

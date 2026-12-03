@@ -1,0 +1,11 @@
+{{define "content"}}
+<section class="card"><h2>Trace a delivery</h2>
+<p>Find the sender’s delivery ID in <a href="/events">Events</a>. Open the row to see its source, destination, status and latest attempt.</p>
+<dl class="facts"><dt>Pending</dt><dd>Waiting for a first attempt or retry. Check the next attempt in the <a href="/queue">queue</a>.</dd>
+<dt>Delivered</dt><dd>The destination returned a successful HTTP status.</dd>
+<dt>Rejected</dt><dd>Automatic retries have stopped. Read the error before deciding to replay.</dd>
+<dt>Filtered</dt><dd>No destination matched. Review the event type and filters in <a href="/sources">Sources</a>.</dd></dl></section>
+<section class="card"><h2>During maintenance</h2><p>Pause a queue source to continue receiving events while its destination is offline. Resume it after recovery. Passthrough forwards immediately and has no durable queue. Disable that source to stop forwarding.</p></section>
+<section class="card"><h2>When the sender needs to retry</h2><p>A queue acknowledgement means Ackhaven has committed the event. If this source fills its queue, the sender receives 429. If the shared queue fills, intake stays busy or disk space is low, it receives 503. Keep its original delivery ID when retrying.</p><p>Use <a href="/stats">Statistics</a> to compare delivery delays and destination response time. Check free disk space on the server if the health probe fails.</p></section>
+<section class="card"><h2>Give someone access</h2><p>Create a viewer in <a href="/users">Users</a> for aggregate monitoring. Administrators can inspect payloads and change delivery settings. Resetting a password or disabling an account ends its active sessions.</p></section>
+{{end}}

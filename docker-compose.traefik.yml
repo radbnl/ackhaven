@@ -1,0 +1,22 @@
+# Add this file after the base Compose file when Traefik runs on the same Docker host.
+services:
+  relay:
+    ports: !override
+      - "${ADMIN_BIND_IP:-0.0.0.0}:${ADMIN_PORT:-8081}:8081"
+    environment:
+      PUBLIC_BASE_URL: "https://${TRAEFIK_HOST:?set TRAEFIK_HOST to the public webhook hostname}"
+    networks: [default, proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${TRAEFIK_NETWORK:-proxy}"
+      traefik.http.routers.ackhaven.rule: "Host(`${TRAEFIK_HOST:?set TRAEFIK_HOST}`) && PathPrefix(`/in/`)"
+      traefik.http.routers.ackhaven.entrypoints: "${TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.ackhaven.tls: "true"
+      traefik.http.routers.ackhaven.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-}"
+      traefik.http.routers.ackhaven.service: ackhaven
+      traefik.http.services.ackhaven.loadbalancer.server.port: "8080"
+
+networks:
+  proxy:
+    external: true
+    name: "${TRAEFIK_NETWORK:-proxy}"

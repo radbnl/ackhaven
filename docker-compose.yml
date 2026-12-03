@@ -1,0 +1,27 @@
+services:
+  relay:
+    build: .
+    image: ackhaven
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    env_file: .env
+    ports:
+      - "127.0.0.1:8080:8080"   # HTTPS reverse proxy on the host forwards here
+      - "127.0.0.1:8081:8081"   # admin interface on host loopback; use an SSH tunnel or VPN
+    volumes:
+      - relay-data:/data
+      - ./config.yaml:/etc/relay/config.yaml:ro
+    # Allow up to 20 seconds to finish active requests and deliveries.
+    stop_grace_period: 25s
+
+volumes:
+  relay-data:

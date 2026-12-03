@@ -1,0 +1,73 @@
+# Copy to config.yaml. Set secrets in .env and reference them here as ${NAME}.
+
+require_database_encryption: true
+require_source_verification: true
+listen: ":8080"                 # public webhook listener
+admin_listen: ":8081"           # inside the container; the Compose ports setting controls host access
+public_base_url: ${PUBLIC_BASE_URL}  # external origin used to display webhook URLs
+db_path: "/data/relay.sqlite"
+
+relay_secret: ${RELAY_SECRET}
+mirror_secret: ${MIRROR_SECRET}
+admin_password_hash: ${ADMIN_PASSWORD_HASH}
+alert_url: ${ALERT_URL}
+alert_after_seconds: 900
+
+keep_days: 30
+deliver_timeout: 15s
+passthrough_timeout: 30s
+backoff: [60s, 300s, 1800s, 3600s]     # repeat the last interval for subsequent retries
+reject_statuses: [400, 401, 403, 410, 422]
+max_body_bytes: 20971520
+# Public webhooks whose bodies may be processed simultaneously. Short bursts wait
+# before their bodies are read; use the default unless measurements indicate otherwise.
+max_active_receives: 4
+# Pending delivery bytes, including one charge per matching destination.
+max_source_pending_bytes: 268435456
+max_pending_bytes: 1073741824
+
+# The relay forwards the sender IP in X-Relay-Client-Ip. When running behind a proxy,
+# list its IP addresses or CIDR ranges here. Only trusted peers may supply client IPs
+# via CF-Connecting-IP, True-Client-IP, X-Real-IP or X-Forwarded-For.
+# Leave empty to use the direct connection's IP address.
+trusted_proxies: []
+# trusted_proxies: ["173.245.48.0/20", "103.21.244.0/22", "10.0.0.5"]
+
+# Hosts allowed for manual sends. An empty list disables this feature.
+debug_allowed_hosts: []
+# debug_allowed_hosts: ["app-dev.example.nl", "localhost:8000"]
+
+# Unverified examples return 403 with require_source_verification enabled.
+# Set verify_type: none on an individual source to explicitly accept unsigned requests.
+# The relay imports these sources once at first startup if the source table is empty.
+# After import, manage sources through the admin interface. Update or remove the
+# examples before starting the relay, then remove this block after the first
+# successful import.
+sources:
+  # WooCommerce: queue deliveries and deduplicate by delivery ID.
+  - name: woocommerce-nl
+    target: https://app.example.nl/webhooks/woocommerce-nl
+    mode: queue
+    id_header: X-WC-Webhook-Delivery-ID
+
+  # A sender that requires a fixed response body.
+  - name: courier
+    target: https://app.example.nl/webhooks/courier
+    response_status: 200
+    response_content_type: text/plain
+    response_body: "TRUE"
+
+  # Verify the sender's signature before accepting the event.
+  - name: shopify
+    target: https://app.example.nl/webhooks/shopify
+    id_header: X-Shopify-Webhook-Id
+    verify_type: hmac_sha256
+    verify_header: X-Shopify-Hmac-Sha256
+    verify_encoding: base64
+    verify_secret: ${SHOPIFY_SECRET}
+
+  # Forward directly to an external API and return its response to the sender.
+  - name: partner-api
+    target: https://app.example.nl/api/partner
+    mode: passthrough
+    methods: [GET, POST]

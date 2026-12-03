@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="399" viewBox="0 0 920 399" role="img" aria-labelledby="title desc">
+<title id="title">Durable acknowledgement in queue mode</title>
+<desc id="desc">The sender receives 200 after SQLite commits. The worker signs a separate POST. The receiver returns 503, so the delivery stays pending.</desc>
+<style>text{font-family:Arial,Helvetica,sans-serif}.head{font-family:Georgia,"Times New Roman",serif;font-weight:700}.bold{font-weight:700}.mono,.label{font-family:Menlo,Consolas,"Liberation Mono",monospace}.label{letter-spacing:1px;font-weight:700}</style>
+<rect x="1" y="1" width="918" height="397" rx="10" fill="#faf6eb" stroke="#c8c9b9"/>
+<text x="32" y="47" class="head" font-size="34" fill="#152f37" text-anchor="start">How Ackhaven acknowledges a webhook</text>
+<text x="33" y="76" class="mono" font-size="16" fill="#465f62" text-anchor="start">Queue mode  /  build-417</text>
+<rect x="64.0" y="96" width="158" height="32" rx="5" fill="#fffdf5" stroke="#c8c9b9"/>
+<text x="143" y="118" class="bold" font-size="18" fill="#152f37" text-anchor="middle">CI sender</text>
+<path d="M143 129V333" fill="none" stroke="#c8c9b9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<rect x="384.0" y="96" width="158" height="32" rx="5" fill="#152f37" stroke="#152f37"/>
+<text x="463" y="118" class="bold" font-size="18" fill="#fffdf5" text-anchor="middle">Ackhaven</text>
+<path d="M463 129V333" fill="none" stroke="#c8c9b9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<rect x="700.0" y="96" width="158" height="32" rx="5" fill="#fffdf5" stroke="#c8c9b9"/>
+<text x="779" y="118" class="bold" font-size="18" fill="#152f37" text-anchor="middle">Receiver</text>
+<path d="M779 129V333" fill="none" stroke="#c8c9b9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<text x="303.0" y="155" class="mono" font-size="18" fill="#152f37" text-anchor="middle">POST /in/ci</text>
+<path d="M143 164H463" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M456 160l7 4 -7 4" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M463 182h14v22h-14m5 -4 -5 4 5 4" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="486" y="199" class="mono" font-size="17" fill="#176653" text-anchor="start">SQLite COMMIT</text>
+<text x="303.0" y="225" class="mono" font-size="18" fill="#176653" text-anchor="middle">200 OK</text>
+<path d="M463 234H143" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M150 230l-7 4 7 4" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="13" y="250" width="894" height="23" rx="3" fill="#dfede1" stroke="none"/>
+<text x="460.0" y="266" class="bold" font-size="15" fill="#176653" text-anchor="middle">Independent delivery worker</text>
+<text x="621.0" y="288" class="mono" font-size="18" fill="#152f37" text-anchor="middle">POST /builds</text>
+<path d="M463 297H779" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M772 293l7 4 -7 4" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="621.0" y="325" class="mono" font-size="18" fill="#96401c" text-anchor="middle">503</text>
+<path d="M779 334H463" fill="none" stroke="#96401c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M470 330l-7 4 7 4" fill="none" stroke="#96401c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M18 356H902" fill="none" stroke="#c8c9b9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="32" y="380" class="sans" font-size="17" fill="#465f62" text-anchor="start">Signed POST. HTTP 503 keeps build-417 pending.</text>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="355" viewBox="0 0 390 355" role="img" aria-labelledby="title desc">
+<title id="title">Independent destination queues</title>
+<desc id="desc">The build.finished event matches the build index and audit receiver. HTTP 503 leaves the first delivery pending while HTTP 204 completes the second.</desc>
+<style>text{font-family:Arial,Helvetica,sans-serif}.head{font-family:Georgia,"Times New Roman",serif;font-weight:700}.bold{font-weight:700}.mono,.label{font-family:Menlo,Consolas,"Liberation Mono",monospace}.label{letter-spacing:1px;font-weight:700}</style>
+<rect x="1" y="1" width="388" height="353" rx="10" fill="#faf6eb" stroke="#c8c9b9"/>
+<text x="18" y="42" class="head" font-size="27" fill="#152f37" text-anchor="start">One event, two deliveries</text>
+<rect x="20" y="68" width="31" height="21" rx="2" fill="#faf6eb" stroke="#152f37"/><path d="M22 71l13.5 9 13.5 -9" fill="none" stroke="#152f37" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="85" class="mono" font-size="19" fill="#152f37" text-anchor="start">build.finished</text>
+<path d="M35 90V251 M35 148H63 M35 251H63" fill="none" stroke="#176653" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="35" cy="148" r="4" fill="#176653"/>
+<rect x="63" y="105" width="310" height="91" rx="6" fill="#fffdf5" stroke="#c8c9b9"/>
+<rect x="64" y="106" width="4" height="89" rx="0" fill="#176653" stroke="none"/>
+<text x="78" y="130" class="bold" font-size="19" fill="#152f37" text-anchor="start">Audit receiver</text>
+<text x="78" y="151" class="mono" font-size="14" fill="#465f62" text-anchor="start">Match: all event types</text>
+<rect x="78" y="159" width="168" height="30" rx="5" fill="#dfede1" stroke="none"/><path d="M89 174l3 3 6 -7" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="106" y="179" class="mono" font-size="15" fill="#176653" text-anchor="start">204  delivered</text>
+<rect x="63" y="209" width="310" height="91" rx="6" fill="#fffdf5" stroke="#c8c9b9"/>
+<rect x="64" y="210" width="4" height="89" rx="0" fill="#96401c" stroke="none"/>
+<text x="78" y="234" class="bold" font-size="19" fill="#152f37" text-anchor="start">Build index</text>
+<text x="78" y="255" class="mono" font-size="14" fill="#465f62" text-anchor="start">Match: build.*</text>
+<rect x="78" y="263" width="168" height="30" rx="5" fill="#f8e6d4" stroke="none"/><path d="M98 277a5 5 0 1 0 -2 5m2 -9v4h-4" fill="none" stroke="#96401c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="106" y="283" class="mono" font-size="15" fill="#96401c" text-anchor="start">503  pending</text>
+<text x="18" y="334" class="sans" font-size="16" fill="#465f62" text-anchor="start">Only the build index retries.</text>
+</svg>

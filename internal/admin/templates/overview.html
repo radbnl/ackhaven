@@ -1,0 +1,27 @@
+{{define "content"}}{{$viewer := .Viewer}}{{with .Data}}
+{{if not $viewer}}
+{{$alertAfter := .AlertAfter}}{{range .Stuck}}<p class="error"><strong>Delivery delayed for {{.}}</strong><br>The oldest event has waited at least {{age $alertAfter}}. <a href="/queue?source={{.}}">View queue →</a></p>{{end}}
+{{if .RejectedToday}}<p class="warn">Rejected today: {{.RejectedToday}}. See <a href="/events?status=rejected">Events</a>.</p>{{end}}
+{{end}}
+{{with .Tiles}}<div class="tiles">
+{{if $viewer}}<div class="tile{{if .Pending}} attention{{end}}">{{else}}<a class="tile{{if .Pending}} attention{{end}}" href="/queue">{{end}}<span>Pending</span><strong>{{.Pending}}</strong><small>{{if .HasPending}}oldest {{age .OldestAge}}{{else}}queue empty{{end}}</small>{{if $viewer}}</div>{{else}}</a>{{end}}
+<a class="tile" href="/stats?days=1"><span>Deliveries today</span><strong>{{.ReceivedToday}}</strong><small>{{.DeliveredToday}} delivered</small></a>
+{{if $viewer}}<div class="tile{{if .RejectedToday}} bad{{end}}">{{else}}<a class="tile{{if .RejectedToday}} bad{{end}}" href="/events?status=rejected">{{end}}<span>Rejected today</span><strong>{{.RejectedToday}}</strong>{{if $viewer}}</div>{{else}}<small>view the reason for each event</small></a>{{end}}
+{{if $viewer}}<div class="tile">{{else}}<a class="tile" href="/sources">{{end}}<span>Sources</span><strong>{{.Sources}}</strong><small>{{if .Disabled}}{{.Disabled}} disabled{{else}}all enabled{{end}}</small>{{if $viewer}}</div>{{else}}</a>{{end}}
+</div>{{end}}
+{{if not $viewer}}<h2>Status by source</h2>
+<div class="scroll"><table>
+<tr><th>Source</th><th>State</th><th class="num">Pending</th><th class="num">Delivered</th><th class="num">Rejected</th><th>Last received</th><th>Oldest pending</th></tr>
+{{$alert := .AlertAfter}}{{range .Rows}}<tr>
+<td>{{if .Known}}<a href="/sources/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td>
+<td>{{if not .Known}}<span class="tag bad">source no longer exists</span>{{else if not .Enabled}}<span class="tag">disabled</span>{{else if .Paused}}<span class="tag warn">paused</span>{{else if and .HasPending (ge .OldestAge $alert)}}<span class="tag bad">stalled</span>{{else if .HasPending}}<span class="tag pending">processing</span>{{else if not .VerificationIssue}}<span class="tag delivered">healthy</span>{{end}}
+{{if .MirrorUntil}}<span class="tag warn">mirroring until {{time .MirrorUntil}}</span>{{end}}
+{{if .VerificationIssue}}<a class="tag bad" href="/sources/{{.ID}}#verification">{{.VerificationIssue}}</a>{{end}}</td>
+<td class="num">{{if .Pending}}<a href="/events?source={{.Name}}&amp;status=pending">{{.Pending}}</a>{{else}}0{{end}}</td>
+<td class="num">{{.Delivered}}</td>
+<td class="num">{{if .Rejected}}<a href="/events?source={{.Name}}&amp;status=rejected">{{.Rejected}}</a>{{else}}0{{end}}</td>
+<td>{{time .LastReceived}}</td>
+<td>{{if .HasPending}}{{age .OldestAge}}{{else}}–{{end}}</td>
+</tr>{{else}}<tr><td colspan="7">No sources yet. <a href="/sources/new">Add a source.</a></td></tr>{{end}}
+</table></div>{{end}}
+{{end}}{{end}}

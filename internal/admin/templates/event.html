@@ -1,0 +1,71 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$ev := .Event}}{{$filtered := $ev.Filtered}}
+<p><a href="/events?source={{$ev.Source}}">← All events from {{$ev.Source}}</a></p>
+<section class="card">
+<div class="cardhead">
+<h2><span class="method">{{$ev.Method}}</span> {{if $ev.Path}}{{$ev.Path}}{{else}}/{{end}}</h2>
+<span><span class="tag {{if $filtered}}filtered{{else}}{{$ev.Status}}{{end}} big">{{if eq $ev.Status "pending"}}pending{{else if eq $ev.Status "delivered"}}delivered{{else if $filtered}}filtered{{else}}rejected{{end}}</span>
+{{if .SingleAttempt}}<span class="tag">test event</span>{{end}}{{if not .Known}} <span class="tag bad">source no longer exists</span>{{end}}</span>
+</div>
+{{if $filtered}}<p class="hint">No destination accepts this event type. The event has been retained.</p>{{else if $ev.LastError}}<p class="{{if eq $ev.Status "rejected"}}error{{else}}warn{{end}}"><strong>Last error:</strong></p><pre class="body short">{{$ev.LastError}}</pre>{{end}}
+<div class="tiles small">
+<div class="tile"><span>Received</span><strong>{{time $ev.ReceivedAt}}</strong></div>
+<div class="tile"><span>{{if eq $ev.Status "pending"}}Next attempt{{else}}Delivered{{end}}</span><strong>{{if eq $ev.Status "pending"}}{{if gt $ev.NextAttemptAt .Now}}{{time $ev.NextAttemptAt}}{{else}}now{{end}}{{else}}{{time $ev.DeliveredAt}}{{end}}</strong></div>
+<div class="tile"><span>Attempts</span><strong>{{$ev.Attempts}}</strong></div>
+<div class="tile"><span>Size</span><strong>{{$ev.BodySize}} bytes</strong></div>
+</div>
+<div class="actions">
+{{if and (not $filtered) .Destination}}<form method="post" action="/events/{{$ev.ID}}/replay"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Replay event</button></form>{{end}}
+{{if .Pending}}<form method="post" action="/events/{{$ev.ID}}/reject" data-confirm="Reject this pending event? It will no longer be delivered."><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Reject</button></form>{{end}}
+{{if .Hosts}}<a class="button quiet" href="#manual-send">Send manually</a>{{end}}
+</div>
+</section>
+
+{{if .Result}}{{template "result" .Result}}{{end}}
+
+<h2>Request</h2>
+<dl>
+<dt>Source</dt><dd><a href="/events?source={{$ev.Source}}">{{$ev.Source}}</a></dd>
+<dt>Event ID</dt><dd><code>{{$ev.EventID}}</code></dd>
+{{if $ev.EventType}}<dt>Event type</dt><dd><a href="/events?type={{$ev.EventType}}">{{$ev.EventType}}</a></dd>{{end}}
+<dt>Destination</dt><dd>{{if $filtered}}No matching destination{{else if .Destination}}{{.Destination}}{{else}}Source or destination removed · replay unavailable{{end}}</dd>
+<dt>Method</dt><dd>{{$ev.Method}}</dd>
+<dt>Path</dt><dd><pre>{{if $ev.Path}}{{$ev.Path}}{{else}}(empty){{end}}</pre></dd>
+<dt>Query</dt><dd><pre>{{if $ev.Query}}{{$ev.Query}}{{else}}(empty){{end}}</pre></dd>
+{{if .ContentType}}<dt>Content-Type</dt><dd>{{.ContentType}}</dd>{{end}}
+{{if .ClientIP}}<dt>Sender IP address</dt><dd>{{.ClientIP}}</dd>{{end}}
+</dl>
+
+<h2>Body</h2>
+{{if .BodyHex}}<p class="warn">The body contains invalid UTF-8. The first bytes are shown in hexadecimal.</p>{{end}}
+{{if .Truncated}}<p><small>Showing the first 64 KB.</small></p>{{end}}
+{{if $ev.BodySize}}<pre class="body">{{.Body}}</pre>{{else}}<p><small>This request had no body.</small></p>{{end}}
+
+<details><summary>Headers ({{len .Headers}})</summary>
+<div class="scroll"><table>{{range .Headers}}<tr><th>{{.Name}}</th><td><pre>{{.Value}}</pre></td></tr>{{else}}<tr><td>No headers.</td></tr>{{end}}</table></div>
+</details>
+
+{{if .Hosts}}<details id="manual-send"{{if .FormOpen}} open{{end}}><summary>Send manually to…</summary>
+<p><small>Send a copy of the event to a debug destination. The stored event stays unchanged.</small></p>
+<form method="post" action="/events/{{$ev.ID}}/send">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<div class="grid">
+<label>Scheme <select name="scheme"><option value="https">https</option><option value="http"{{if eq .Scheme "http"}} selected{{end}}>http</option></select></label>
+<label>Host <select name="host">{{$h := .Host}}{{range .Hosts}}<option value="{{.}}"{{if eq . $h}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>Path and query <input name="path" value="{{.PathQuery}}" placeholder="/path?query"></label>
+<label>Method <select name="method"><option value="">original ({{$ev.Method}})</option>{{$method := .SelectedMethod}}{{range .Methods}}<option value="{{.}}"{{if eq . $method}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+</div>
+<label class="inline"><input type="checkbox" name="with_path" value="1"{{if .WithPath}} checked{{end}}> Append the original path and query</label>
+<label class="inline"><input type="checkbox" name="with_headers" value="1"{{if not .NoHeaders}} checked{{end}}> Include original headers</label>
+<label class="inline"><input type="checkbox" name="strip_secrets" value="1"{{if not .KeepSecrets}} checked{{end}}> Omit the sender’s authorization, cookie and signature headers</label>
+<p><button>Send</button></p>
+</form></details>{{end}}
+
+<h2>Mirror delivery</h2>
+{{if .Mirror}}<div class="scroll"><table><tr><th>Time</th><th>Status</th><th>Duration</th><th>Error</th></tr>{{range .Mirror}}<tr><td>{{time .At}}</td><td>{{.StatusCode}}</td><td>{{.DurationMs}} ms</td><td><pre>{{.Error}}</pre></td></tr>{{end}}</table></div>{{else}}<p><small>No mirror deliveries.</small></p>{{end}}
+<h2>Manual deliveries</h2>
+{{if .DebugLog}}<div class="scroll"><table><tr><th>Time</th><th>Address</th><th>Status</th><th>Duration</th><th>Error</th></tr>{{range .DebugLog}}<tr><td>{{time .At}}</td><td><pre>{{.URL}}</pre></td><td>{{.StatusCode}}</td><td>{{.DurationMs}} ms</td><td><pre>{{.Error}}</pre></td></tr>{{end}}</table></div>{{else}}<p><small>No manual deliveries.</small></p>{{end}}
+{{end}}{{end}}
+{{define "result"}}<section class="card"><h2>Manual delivery result</h2>
+<dl><dt>Address</dt><dd><pre>{{.URL}}</pre></dd><dt>Status</dt><dd>{{.StatusCode}}</dd><dt>Duration</dt><dd>{{.DurationMs}} ms</dd>{{if .Err}}<dt>Error</dt><dd><pre>{{.Err}}</pre></dd>{{end}}</dl>
+<h3>Response headers</h3><pre>{{.HeaderText}}</pre>
+<h3>Response{{if .Truncated}} (first 64 KB){{end}}</h3><pre class="body">{{.BodyText}}</pre></section>{{end}}

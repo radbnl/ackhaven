@@ -1,0 +1,2 @@
+{{define "content"}}<div class="scroll"><table><tr><th>Time</th><th>IP</th><th>Action</th><th>Source</th><th>Details</th></tr>
+{{range .Data}}<tr><td>{{time .At}}</td><td>{{.IP}}</td><td>{{.Action}}</td><td>{{.Source}}</td><td>{{.Details}}</td></tr>{{else}}<tr><td colspan="5">No admin actions have been recorded yet.</td></tr>{{end}}</table></div>{{end}}

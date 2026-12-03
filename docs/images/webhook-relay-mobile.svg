@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="368" viewBox="0 0 390 368" role="img" aria-labelledby="title desc">
+<title id="title">Durable acknowledgement in queue mode</title>
+<desc id="desc">The sender receives 200 after SQLite commits. The worker signs a separate POST. The receiver returns 503, so the delivery stays pending.</desc>
+<style>text{font-family:Arial,Helvetica,sans-serif}.head{font-family:Georgia,"Times New Roman",serif;font-weight:700}.bold{font-weight:700}.mono,.label{font-family:Menlo,Consolas,"Liberation Mono",monospace}.label{letter-spacing:1px;font-weight:700}</style>
+<rect x="1" y="1" width="388" height="366" rx="10" fill="#faf6eb" stroke="#c8c9b9"/>
+<text x="18" y="40" class="head" font-size="25" fill="#152f37" text-anchor="start">When the sender gets 200</text>
+<rect x="12.0" y="65" width="88" height="32" rx="5" fill="#fffdf5" stroke="#c8c9b9"/>
+<text x="56" y="87" class="bold" font-size="15" fill="#152f37" text-anchor="middle">CI sender</text>
+<path d="M56 98V302" fill="none" stroke="#c8c9b9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<rect x="143.0" y="65" width="88" height="32" rx="5" fill="#152f37" stroke="#152f37"/>
+<text x="187" y="87" class="bold" font-size="15" fill="#fffdf5" text-anchor="middle">Ackhaven</text>
+<path d="M187 98V302" fill="none" stroke="#c8c9b9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<rect x="291.0" y="65" width="88" height="32" rx="5" fill="#fffdf5" stroke="#c8c9b9"/>
+<text x="335" y="87" class="bold" font-size="15" fill="#152f37" text-anchor="middle">Receiver</text>
+<path d="M335 98V302" fill="none" stroke="#c8c9b9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<text x="121.5" y="124" class="mono" font-size="13" fill="#152f37" text-anchor="middle">POST /in/ci</text>
+<path d="M56 133H187" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M180 129l7 4 -7 4" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M187 151h14v22h-14m5 -4 -5 4 5 4" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="210" y="168" class="mono" font-size="13" fill="#176653" text-anchor="start">SQLite COMMIT</text>
+<text x="121.5" y="194" class="mono" font-size="13" fill="#176653" text-anchor="middle">200 OK</text>
+<path d="M187 203H56" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M63 199l-7 4 7 4" fill="none" stroke="#176653" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="9" y="219" width="372" height="23" rx="3" fill="#dfede1" stroke="none"/>
+<text x="195.0" y="235" class="bold" font-size="13" fill="#176653" text-anchor="middle">Independent delivery worker</text>
+<text x="261.0" y="257" class="mono" font-size="13" fill="#152f37" text-anchor="middle">POST /builds</text>
+<path d="M187 266H335" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M328 262l7 4 -7 4" fill="none" stroke="#152f37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="261.0" y="294" class="mono" font-size="13" fill="#96401c" text-anchor="middle">503</text>
+<path d="M335 303H187" fill="none" stroke="#96401c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M194 299l-7 4 7 4" fill="none" stroke="#96401c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M18 325H372" fill="none" stroke="#c8c9b9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="18" y="349" class="sans" font-size="14" fill="#465f62" text-anchor="start">Signed POST. HTTP 503 keeps build-417 pending.</text>
+</svg>

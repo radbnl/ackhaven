@@ -1,0 +1,8 @@
+{{define "content"}}{{with .Data}}
+<dl><dt>Source</dt><dd>{{.Source}}</dd>
+<dt>Status</dt><dd><span class="tag {{.Event.Status}}">{{if eq .Event.Status "pending"}}pending{{else if eq .Event.Status "delivered"}}delivered{{else}}rejected{{end}}</span>{{if .Attempt}} (HTTP {{.Attempt.StatusCode}}){{end}}</dd>
+{{if .Attempt}}<dt>Duration</dt><dd>{{.DurationMs}} ms</dd>{{end}}
+{{if .Event.LastError}}<dt>Error message</dt><dd><pre>{{.Event.LastError}}</pre></dd>{{end}}</dl>
+{{if .Waiting}}<p class="warn">The test event is still waiting. Events ahead of it: {{.Ahead}}.</p>{{end}}
+<p><a href="/events/{{.Event.ID}}">View event</a> · <a href="/test">Back to tests</a></p>
+{{end}}{{end}}

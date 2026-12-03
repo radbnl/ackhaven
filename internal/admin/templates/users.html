@@ -1,0 +1,39 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<p>Administrators manage the relay and its users. Viewers can monitor deliveries.</p>
+<section class="card">
+<h2>Create account</h2>
+<form method="post" action="/users" class="stack">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<div class="grid">
+<label>Username <input name="username" value="{{.Username}}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" required><small>Use 1–64 letters, digits, dots, underscores or hyphens. Start with a letter or digit. Usernames are case-insensitive.</small></label>
+<label>Role <select name="role"><option value="viewer">Viewer</option><option value="admin"{{if eq .Role "admin"}} selected{{end}}>Administrator</option></select></label>
+<label>Initial password <input type="password" name="password" autocomplete="new-password" required>
+<small>Use 12 to 72 bytes. A basic Latin letter or digit uses one byte.</small></label>
+</div>
+<button>Create account</button>
+</form>
+</section>
+<h2>Accounts</h2>
+{{range .Users}}
+<section class="card">
+<div class="cardhead"><h3>{{.Username}}</h3><span class="tag">{{if .Enabled}}Enabled{{else}}Disabled{{end}}</span></div>
+<p>{{if eq .Role "admin"}}Administrator{{else}}Viewer{{end}}</p>
+<details><summary>Manage {{.Username}}</summary>
+<p>Changing the role or password, or disabling this account, ends its current sessions.</p>
+<form method="post" action="/users/{{.ID}}/role" class="filter">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<label>Role <select name="role"><option value="viewer"{{if eq .Role "viewer"}} selected{{end}}>Viewer</option><option value="admin"{{if eq .Role "admin"}} selected{{end}}>Administrator</option></select></label>
+<button>Save role</button>
+</form>
+<form method="post" action="/users/{{.ID}}/password" class="filter">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<label>New password <input type="password" name="password" autocomplete="new-password" required><small>12 to 72 bytes.</small></label>
+<button>Reset password</button>
+</form>
+<form method="post" action="/users/{{.ID}}/status" {{if .Enabled}}data-confirm="Disable {{.Username}} and sign them out?"{{end}}>
+<input type="hidden" name="csrf" value="{{$csrf}}">
+{{if .Enabled}}<input type="hidden" name="enabled" value="false"><button class="danger">Disable account</button>{{else}}<input type="hidden" name="enabled" value="true"><button>Enable account</button>{{end}}
+</form>
+</details>
+</section>
+{{end}}{{end}}{{end}}

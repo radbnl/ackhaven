@@ -1,0 +1,7 @@
+.env
+config.yaml
+data/
+*.sqlite*
+README.md
+.git
+demo-lokaal/

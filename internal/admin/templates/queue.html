@@ -1,0 +1,16 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$now := .Now}}
+<div class="toolbar">
+<form method="get" action="/queue" class="filter"><label>Source <select name="source">
+<option value="">All sources</option>{{range $name, $count := .Counts}}<option value="{{$name}}"{{if eq $name $.Data.Source}} selected{{end}}>{{$name}} ({{$count}})</option>{{end}}</select></label>
+<button>Filter</button></form>
+{{if .Count}}<form method="post" action="/queue/retry">
+<input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="source" value="{{.Source}}">
+<button>Retry {{.Count}} pending {{if eq .Count 1}}delivery{{else}}deliveries{{end}} for {{if .Source}}{{.Source}}{{else}}all sources{{end}}</button></form>{{end}}
+</div>
+{{if .Full}}<p>Showing the first 200 pending events.</p>{{end}}
+<div class="scroll"><table>
+<tr><th>ID</th><th>Source</th><th>Received</th><th>Attempts</th><th>Next attempt</th><th>Last error</th></tr>
+{{range .Events}}<tr><td><a href="/events/{{.ID}}">{{.ID}}</a></td><td>{{.Source}}</td><td>{{time .ReceivedAt}}</td><td>{{.Attempts}}</td><td>{{if gt .NextAttemptAt $now}}{{time .NextAttemptAt}}{{else}}now{{end}}</td><td><pre>{{.LastError}}</pre></td></tr>
+{{else}}<tr><td colspan="6">No pending events.</td></tr>{{end}}
+</table></div>
+{{end}}{{end}}

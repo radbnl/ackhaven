@@ -1,0 +1,38 @@
+# Portainer on Docker Standalone: Stacks > Add stack > Upload or Web editor.
+# From this checkout, build the image on the stack's Docker host first:
+#   docker build -t ackhaven:latest .
+# Set RELAY_SECRET and DATABASE_ENCRYPTION_KEY to separate outputs of
+# openssl rand -hex 32. For admin access, set ADMIN_PASSWORD_HASH to the
+# raw bcrypt hash. Set PUBLIC_BASE_URL to the external webhook origin.
+services:
+  relay:
+    image: ackhaven:latest
+    pull_policy: never
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      RELAY_SECRET: ${RELAY_SECRET:?set RELAY_SECRET}
+      DATABASE_ENCRYPTION_KEY: ${DATABASE_ENCRYPTION_KEY:?set DATABASE_ENCRYPTION_KEY}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      MIRROR_SECRET: ${MIRROR_SECRET:-}
+      ALERT_URL: ${ALERT_URL:-}
+      TZ: ${TZ:-Europe/Amsterdam}
+    ports:
+      - "127.0.0.1:${PUBLIC_PORT:-8080}:8080"
+      - "${ADMIN_BIND_IP:-0.0.0.0}:${ADMIN_PORT:-8081}:8081"
+    volumes:
+      - relay-data:/data
+    stop_grace_period: 25s
+
+volumes:
+  relay-data:

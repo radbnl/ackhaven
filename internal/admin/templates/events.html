@@ -1,0 +1,19 @@
+{{define "content"}}{{with .Data}}{{$targets := .Targets}}
+<form method="get" action="/events" class="filter">
+<label>Search <input type="search" name="q" value="{{.Q}}" placeholder="event ID, row number, path or error message"></label>
+<label>Source <select name="source"><option value="">all</option>{{$s := .Source}}{{range .Sources}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>Status <select name="status"><option value="">all</option><option value="pending"{{if eq .Status "pending"}} selected{{end}}>pending</option><option value="delivered"{{if eq .Status "delivered"}} selected{{end}}>delivered</option><option value="rejected"{{if eq .Status "rejected"}} selected{{end}}>rejected</option></select></label>
+<details class="advanced"{{if or .InBody .Type .From .To}} open{{end}}><summary>More filters</summary><div class="grid"><label class="inline"><input type="checkbox" name="body" value="1"{{if .InBody}} checked{{end}}> search event bodies</label>
+<label>Event type <input type="search" name="type" value="{{.Type}}" placeholder="e.g. receipts.completed"></label>
+<label>From <input type="date" name="from" value="{{.From}}"></label>
+<label>Through <input type="date" name="to" value="{{.To}}"></label>
+</div></details>
+<button>Search</button> <a href="/events">Clear filters</a>
+</form>
+<div class="scroll"><table>
+<tr><th>ID</th><th>Received</th><th>Source</th><th>Type</th><th>Destination</th><th>Path</th><th>Status</th><th class="num">Attempts</th><th>Last error</th></tr>
+{{range .Events}}<tr><td><a href="/events/{{.ID}}">{{.ID}}</a></td><td>{{time .ReceivedAt}}</td><td><a href="/events?source={{.Source}}">{{.Source}}</a></td><td>{{if .EventType}}<a href="/events?type={{.EventType}}">{{.EventType}}</a>{{else}}<span class="sub">{{.Method}}</span>{{end}}</td><td>{{if .EndpointID}}{{index $targets .EndpointID}}{{else}}primary destination{{end}}</td><td class="clip">{{.Path}}</td><td>{{$filtered := .Filtered}}<span class="tag {{if $filtered}}filtered{{else}}{{.Status}}{{end}}">{{if eq .Status "pending"}}pending{{else if eq .Status "delivered"}}delivered{{else if $filtered}}filtered{{else}}rejected{{end}}</span></td><td class="num">{{.Attempts}}</td><td class="clip">{{if $filtered}}No matching destination{{else}}{{.LastError}}{{end}}</td></tr>
+{{else}}<tr><td colspan="9">No matching events.</td></tr>{{end}}
+</table></div>
+<p>Page {{.Page}} {{if .Prev}}<a href="{{.Prev}}">Previous</a>{{end}} {{if .Next}}<a href="{{.Next}}">Next</a>{{end}}</p>
+{{end}}{{end}}

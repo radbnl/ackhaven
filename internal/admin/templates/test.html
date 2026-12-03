@@ -1,0 +1,4 @@
+{{define "content"}}{{$csrf := .CSRF}}
+<p>Queue a test event with the body <code>{"relay_test": true}</code> for one delivery attempt to the source’s primary destination.</p>
+<div class="scroll"><table><tr><th>Source</th><th>Destination</th><th>Action</th></tr>{{range .Data}}<tr><td>{{.Name}}</td><td>{{.Target}}</td><td>{{if .Enabled}}<form method="post" action="/test/{{.ID}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Send test</button></form>{{else}}<span class="tag">disabled</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="3">No sources yet. <a href="/sources/new">Add source</a></td></tr>{{end}}</table></div>{{end}}
