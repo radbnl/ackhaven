@@ -94,6 +94,13 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 	if mainRow == nil || bookRow == nil || mainRow.Status != store.StatusDelivered || bookRow.Status != store.StatusPending || mainRow.EventType != "receipts.completed" {
 		t.Fatalf("rows by destination: primary %+v, accounting %+v", mainRow, bookRow)
 	}
+	h.waitStatus(src.Name, fmt.Sprintf("%s#e%d", r1.EventID, src.Endpoints[1].ID), store.StatusDelivered)
+	_, page := a.get("/events?status=pending&q=" + url.QueryEscape(bookRow.EventID))
+	requirePageText(t, page, "2 of 3 delivered", "1 pending", "Primary destination", "boekhouding", "archief",
+		fmt.Sprintf(`href="/events/%d"`, bookRow.ID), fmt.Sprintf(`href="/events/%d"`, mainRow.ID))
+	if strings.Count(page, `<details class="event-group">`) != 1 {
+		t.Fatal("filtering for one waiting delivery should show one expandable webhook")
+	}
 
 	books.SetDown(false)
 	h.clock.Advance(61 * time.Second)
@@ -108,6 +115,11 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 	ev := h.event(src.Name, skipped.EventID)
 	if ev.Status != store.StatusRejected || !strings.Contains(ev.LastError, "not forwarded") || ev.Attempts != 0 {
 		t.Errorf("event without a matching destination: %q %q", ev.Status, ev.LastError)
+	}
+	_, page = a.get("/events?q=" + url.QueryEscape(skipped.EventID))
+	requirePageText(t, page, "No matching destination", fmt.Sprintf(`href="/events/%d"`, ev.ID))
+	if strings.Contains(page, "0 of 1 delivered") {
+		t.Fatal("a filtered webhook should show no destination")
 	}
 	never(t, "filtered event reached a destination", func() bool { return main.Count() > 2 || books.Count() > 2 || all.Count() > 5 })
 

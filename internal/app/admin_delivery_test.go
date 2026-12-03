@@ -102,12 +102,11 @@ func TestAdminRetryKeepsAlarmSourceBeyondFirstPage(t *testing.T) {
 	first := h.post("/in/alpha", nil, nil)
 	h.waitAttempts("alpha", first.EventID, 1)
 	// Fill the first page with alpha so the warehouse row is outside the unfiltered list.
-	var rows []*store.Event
 	for i := 0; i < 200; i++ {
-		rows = append(rows, &store.Event{Source: "alpha", EventID: fmt.Sprintf("queued-%d", i), Method: "POST", ReceivedAt: h.clock.Now().Unix()})
-	}
-	if r, err := h.app.Store().InsertEvents(context.Background(), src.ID, rows); err != nil || r != store.Inserted {
-		t.Fatal(r, err)
+		ev := &store.Event{Source: "alpha", EventID: fmt.Sprintf("queued-%d", i), Method: "POST", ReceivedAt: h.clock.Now().Unix()}
+		if r, err := h.app.Store().InsertEvent(context.Background(), src.ID, ev); err != nil || r != store.Inserted {
+			t.Fatal(r, err)
+		}
 	}
 	selected := h.post("/in/warehouse", nil, nil)
 	h.waitAttempts("warehouse", selected.EventID, 1)

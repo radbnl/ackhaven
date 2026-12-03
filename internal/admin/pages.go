@@ -443,7 +443,7 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request, sess *session
 		Type:   strings.TrimSpace(q.Get("type")),
 		Search: strings.TrimSpace(q.Get("q")), InBody: q.Get("body") != "",
 		Limit: pageSize + 1, Offset: (pageNo - 1) * pageSize}
-	events, err := s.o.Store.ListEvents(r.Context(), f)
+	events, err := s.o.Store.ListEventGroups(r.Context(), f)
 	if err != nil {
 		s.fail(w, sess, err)
 		return
@@ -463,7 +463,7 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request, sess *session
 		return "/events?" + v.Encode()
 	}
 	data := map[string]any{"Events": events, "Sources": s.sourceNames(r.Context()), "Source": f.Source, "Status": status,
-		"From": q.Get("from"), "To": q.Get("to"), "Page": pageNo, "Q": f.Search, "InBody": f.InBody, "Type": f.Type, "Targets": s.targetNames()}
+		"From": q.Get("from"), "To": q.Get("to"), "Page": pageNo, "Q": f.Search, "InBody": f.InBody, "Type": f.Type, "Targets": s.eventDestinations()}
 	if pageNo > 1 {
 		data["Prev"] = link(pageNo - 1)
 	}
@@ -782,12 +782,14 @@ type aliasRow struct {
 }
 
 // targetNames maps an endpoint id to its name, for showing where an event goes.
-func (s *Server) targetNames() map[int64]string {
-	out := map[int64]string{}
+func (s *Server) eventDestinations() map[string]map[int64]string {
+	out := map[string]map[int64]string{}
 	for _, src := range s.o.Sources.All() {
+		destinations := map[int64]string{0: "Primary destination (" + src.Target + ")"}
 		for _, e := range src.Endpoints {
-			out[e.ID] = e.Name
+			destinations[e.ID] = fmt.Sprintf("%s (%s)", e.Name, e.Target)
 		}
+		out[src.Name] = destinations
 	}
 	return out
 }

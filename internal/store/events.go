@@ -74,6 +74,11 @@ func scanEvent(row scanner, extra ...any) (*Event, error) {
 		return nil, err
 	}
 	ev.Headers = DecodeHeaders(headers)
+	ev.normalizeRequest()
+	return &ev, nil
+}
+
+func (ev *Event) normalizeRequest() {
 	ev.Method = strings.ToUpper(strings.TrimSpace(ev.Method))
 	if ev.Method == "" {
 		ev.Method = "POST"
@@ -83,7 +88,6 @@ func scanEvent(row scanner, extra ...any) (*Event, error) {
 		ev.Path = "/" + ev.Path
 	}
 	ev.Query = strings.TrimPrefix(ev.Query, "?")
-	return &ev, nil
 }
 
 // EncodeHeaders stores headers as {"name": "value"} with lower-case names.
@@ -133,7 +137,7 @@ func DecodeHeaders(raw string) map[string]string {
 // source row still exists under this name and is enabled, so an event can
 // never end up under a name that was just changed, disabled or removed.
 func (s *Store) InsertEvent(ctx context.Context, sourceID int64, ev *Event) (InsertResult, error) {
-	return insertEvent(ctx, s.w, sourceID, ev)
+	return insertEvent(ctx, s.w, sourceID, ev, 0)
 }
 
 // InsertEvents stores one incoming request as several rows, one per target
@@ -171,8 +175,9 @@ func (s *Store) InsertEventsLimited(ctx context.Context, sourceID int64, evs []*
 				return err
 			}
 		}
+		var receiptID int64
 		for i, ev := range evs {
-			r, err := insertEvent(ctx, tx, sourceID, ev)
+			r, err := insertEvent(ctx, tx, sourceID, ev, receiptID)
 			if err != nil {
 				return err
 			}
@@ -180,6 +185,7 @@ func (s *Store) InsertEventsLimited(ctx context.Context, sourceID int64, evs []*
 				if result = r; r != Inserted {
 					return nil
 				}
+				receiptID = ev.ID
 			}
 		}
 		return nil
@@ -192,7 +198,7 @@ type execer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func insertEvent(ctx context.Context, x execer, sourceID int64, ev *Event) (InsertResult, error) {
+func insertEvent(ctx context.Context, x execer, sourceID int64, ev *Event, receiptID int64) (InsertResult, error) {
 	headers, err := EncodeHeaders(ev.Headers)
 	if err != nil {
 		return 0, err
@@ -211,13 +217,13 @@ func insertEvent(ctx context.Context, x execer, sourceID int64, ev *Event) (Inse
 	}
 	res, err := x.ExecContext(ctx, `INSERT INTO events
 		(source, event_id, received_at, method, path, query, headers, body, status, attempts, next_attempt_at,
-		 locked_until, last_error, event_type, endpoint_id)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?
+		 locked_until, last_error, event_type, endpoint_id, receipt_id)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, NULLIF(?, 0)
 		WHERE EXISTS (SELECT 1 FROM sources WHERE id = ? AND name = ? AND enabled = 1)
 		AND (? = 0 OR EXISTS (SELECT 1 FROM endpoints WHERE id = ? AND source_id = ? AND enabled = 1))
 		ON CONFLICT(source, event_id, endpoint_id) DO NOTHING`,
 		ev.Source, ev.EventID, ev.ReceivedAt, ev.Method, ev.Path, ev.Query, headers, body, status, ev.ReceivedAt,
-		lastError, ev.EventType, ev.EndpointID, sourceID, ev.Source, ev.EndpointID, ev.EndpointID, sourceID)
+		lastError, ev.EventType, ev.EndpointID, receiptID, sourceID, ev.Source, ev.EndpointID, ev.EndpointID, sourceID)
 	if err != nil {
 		return 0, err
 	}
@@ -547,7 +553,13 @@ type EventFilter struct {
 
 // ListEvents returns events newest first, without bodies.
 func (s *Store) ListEvents(ctx context.Context, f EventFilter) ([]*Event, error) {
-	q := `SELECT ` + eventCols + ` FROM events WHERE 1 = 1`
+	where, args := f.conditions()
+	q := `SELECT ` + eventCols + ` FROM events WHERE ` + where + ` ORDER BY id DESC LIMIT ? OFFSET ?`
+	return s.queryEvents(ctx, q, append(args, f.Limit, f.Offset)...)
+}
+
+func (f EventFilter) conditions() (string, []any) {
+	q := "1 = 1"
 	var args []any
 	if f.Source != "" {
 		q += ` AND source = ?`
@@ -583,9 +595,7 @@ func (s *Store) ListEvents(ctx context.Context, f EventFilter) ([]*Event, error)
 		}
 		q += `)`
 	}
-	q += ` ORDER BY id DESC LIMIT ? OFFSET ?`
-	args = append(args, f.Limit, f.Offset)
-	return s.queryEvents(ctx, q, args...)
+	return q, args
 }
 
 func (s *Store) queryEvents(ctx context.Context, q string, args ...any) ([]*Event, error) {

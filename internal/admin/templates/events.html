@@ -10,10 +10,31 @@
 </div></details>
 <button>Search</button> <a href="/events">Clear filters</a>
 </form>
+<div class="event-list">
+{{range .Events}}
+<details class="event-group">
+<summary>
+  <span class="event-title"><strong>{{.First.Source}}</strong><span>{{if .First.EventType}}{{.First.EventType}}{{else}}{{.First.Method}} {{or .First.Path "/"}}{{end}}</span></span>
+  <span class="event-meta"><span>{{time .First.ReceivedAt}}</span><span class="event-id">{{or .SenderID (printf "#%d" .ID)}}</span></span>
+  <span class="event-progress">
+    {{if .First.Filtered}}<span class="tag filtered">No matching destination</span>{{else}}
+    <strong>{{.Delivered}} of {{len .Deliveries}} delivered</strong>
+    {{if .Pending}}<span class="tag pending">{{.Pending}} pending</span>{{end}}
+    {{if .Rejected}}<span class="tag rejected">{{.Rejected}} rejected</span>{{end}}
+    {{end}}
+  </span>
+</summary>
+<div class="event-info"><a href="/events?source={{.First.Source}}">{{.First.Source}}</a>{{if .First.EventType}} · <a href="/events?type={{.First.EventType}}">{{.First.EventType}}</a>{{end}} · {{.First.Method}} {{or .First.Path "/"}}</div>
+{{if .First.Filtered}}<a href="/events/{{.First.ID}}">View filtered event #{{.First.ID}}</a>{{else}}
 <div class="scroll"><table>
-<tr><th>ID</th><th>Received</th><th>Source</th><th>Type</th><th>Destination</th><th>Path</th><th>Status</th><th class="num">Attempts</th><th>Last error</th></tr>
-{{range .Events}}<tr><td><a href="/events/{{.ID}}">{{.ID}}</a></td><td>{{time .ReceivedAt}}</td><td><a href="/events?source={{.Source}}">{{.Source}}</a></td><td>{{if .EventType}}<a href="/events?type={{.EventType}}">{{.EventType}}</a>{{else}}<span class="sub">{{.Method}}</span>{{end}}</td><td>{{if .EndpointID}}{{index $targets .EndpointID}}{{else}}primary destination{{end}}</td><td class="clip">{{.Path}}</td><td>{{$filtered := .Filtered}}<span class="tag {{if $filtered}}filtered{{else}}{{.Status}}{{end}}">{{if eq .Status "pending"}}pending{{else if eq .Status "delivered"}}delivered{{else if $filtered}}filtered{{else}}rejected{{end}}</span></td><td class="num">{{.Attempts}}</td><td class="clip">{{if $filtered}}No matching destination{{else}}{{.LastError}}{{end}}</td></tr>
-{{else}}<tr><td colspan="9">No matching events.</td></tr>{{end}}
-</table></div>
+<thead><tr><th>Destination</th><th>Status</th><th class="num">Attempts</th><th>Last error</th><th>Delivery</th></tr></thead>
+<tbody>{{range .Deliveries}}<tr>
+<td>{{$target := index $targets .Source .EndpointID}}{{if $target}}{{$target}}{{else if .EndpointID}}Removed destination #{{.EndpointID}}{{else}}Primary destination (source removed){{end}}</td>
+<td><span class="tag {{.Status}}">{{.Status}}</span></td><td class="num">{{.Attempts}}</td><td>{{or .LastError "—"}}</td>
+<td><a href="/events/{{.ID}}">#{{.ID}}</a></td>
+</tr>{{end}}</tbody></table></div>{{end}}
+</details>
+{{else}}<p>No matching events.</p>{{end}}
+</div>
 <p>Page {{.Page}} {{if .Prev}}<a href="{{.Prev}}">Previous</a>{{end}} {{if .Next}}<a href="{{.Next}}">Next</a>{{end}}</p>
 {{end}}{{end}}

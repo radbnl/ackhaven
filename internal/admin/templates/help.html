@@ -1,6 +1,6 @@
 {{define "content"}}
 <section class="card"><h2>Trace a delivery</h2>
-<p>Find the sender’s delivery ID in <a href="/events">Events</a>. Open the row to see its source, destination, status and latest attempt.</p>
+<p>Find the sender’s event ID in <a href="/events">Events</a>. Expand the webhook to check each destination’s status, attempt count and last error. Select a delivery number to inspect its request or replay it.</p>
 <dl class="facts"><dt>Pending</dt><dd>Waiting for a first attempt or retry. Check the next attempt in the <a href="/queue">queue</a>.</dd>
 <dt>Delivered</dt><dd>The destination returned a successful HTTP status.</dd>
 <dt>Rejected</dt><dd>Automatic retries have stopped. Read the error before deciding to replay.</dd>
