@@ -79,6 +79,16 @@ var schema = []table{
 		},
 	},
 	{
+		name: "queue_samples",
+		columns: []column{
+			{"sampled_at", "INTEGER NOT NULL DEFAULT 0"}, {"pending", "INTEGER NOT NULL DEFAULT 0"},
+			{"active_slots", "INTEGER NOT NULL DEFAULT 0"}, {"endpoint_wait", "INTEGER NOT NULL DEFAULT 0"},
+			{"global_wait", "INTEGER NOT NULL DEFAULT 0"}, {"scheduled_retry", "INTEGER NOT NULL DEFAULT 0"},
+			{"held", "INTEGER NOT NULL DEFAULT 0"}, {"oldest_age", "INTEGER NOT NULL DEFAULT 0"},
+		},
+		indexes: []string{"CREATE UNIQUE INDEX IF NOT EXISTS queue_samples_at ON queue_samples(sampled_at)"},
+	},
+	{
 		name: "sources",
 		columns: []column{
 			{"name", "TEXT NOT NULL DEFAULT ''"},

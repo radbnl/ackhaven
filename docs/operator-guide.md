@@ -39,6 +39,21 @@ The token grants read access to aggregate statistics on the admin listener. The 
 | `hourly` | Included with `days=1`. Receipt counts and timing for each hour with activity today, newest first. `hour_unix` gives the start of the hour in Unix seconds. |
 | `queue` | Current pending count and oldest age, global slot usage, deliveries waiting for endpoint or global slots, scheduled retries, held and ready deliveries. Queue counts span all receipt dates. |
 
+To inspect peaks and delays for the last seven calendar days, use the same credentials and private connection.
+
+```sh
+curl -fsS -H "Authorization: Bearer $STATS_API_TOKEN" "$ACKHAVEN_ADMIN_URL/api/stats?days=7" | jq '.performance'
+```
+
+| Field in `performance` | What it measures |
+|---|---|
+| `traffic_peaks` | Busiest second and clock minute for distinct stored queue webhooks, and busiest second for delivery records. Fan-out counts once per webhook. Sender retries deduplicated at intake add no records. A receipt with at least one unacknowledged row counts once. Peaks use the retained history, including history from before this upgrade. |
+| `intake_since_start` | Current, configured maximum and highest simultaneous requests occupying intake slots in this process, including passthrough. Waiting connections have yet to acquire a slot. The peak and its first timestamp reset on restart. |
+| `queue_peaks` | Highest observed pending count, active delivery slots, waits for endpoint or global slots, scheduled retries, held deliveries and oldest pending age. The enabled admin service records a sample every 30 seconds in the background. Samples preserve the queue load observed at that time, even if a delivery is acknowledged or replayed later. They survive restarts and expire with `keep_days`. The first and last sample and the sample count show coverage. Short spikes and downtime can fall between observations. |
+| `destinations` | Up to ten destinations, ranked by retry attempts, then average delay. Each row has numeric source and endpoint IDs, delivery counts, recorded attempts beyond the first and averages for successful deliveries. Endpoint ID zero identifies a primary destination. An unavailable timing average is `null`. Administrators can match IDs to names on the Statistics page. |
+
+Peak timestamps use Unix seconds. Ties keep the first occurrence. A zero peak has no timestamp. Endpoint-slot waits point to a destination’s concurrency limit. Global-slot waits show competition for the relay’s shared delivery pool. Compare the destination’s response time with its receipt-to-delivery delay and retry count to see whether waiting or repeated attempts account for the longer delay.
+
 A missing or incorrect bearer token returns `401`, an unsupported period returns `400`, and a disabled route returns `404`.
 
 ## When something is waiting

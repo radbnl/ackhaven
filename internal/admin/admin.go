@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ import (
 
 	"relay/internal/config"
 	"relay/internal/deliver"
+	"relay/internal/public"
 	"relay/internal/source"
 	"relay/internal/store"
 )
@@ -52,14 +54,15 @@ type Deliverer interface {
 type MirrorStats interface{ Dropped(sourceID int64) uint64 }
 
 type Options struct {
-	Cfg     *config.Config
-	Store   *store.Store
-	Sources *source.Registry
-	Deliver Deliverer
-	Mirror  MirrorStats // nil until mirroring exists
-	Debug   DebugSender // nil: manual sending is off
-	Now     func() time.Time
-	Log     *slog.Logger
+	Cfg         *config.Config
+	Store       *store.Store
+	Sources     *source.Registry
+	Deliver     Deliverer
+	IntakeStats func() public.IntakeStats
+	Mirror      MirrorStats // nil until mirroring exists
+	Debug       DebugSender // nil: manual sending is off
+	Now         func() time.Time
+	Log         *slog.Logger
 }
 
 type Server struct {
@@ -99,6 +102,9 @@ func New(o Options) (*Server, error) {
 		}
 		if name == "event" || name == "event_group" {
 			files = append(files, "templates/request_preview.html")
+		}
+		if name == "stats" {
+			files = append(files, "templates/performance.html")
 		}
 		if name == "overview" || name == "stats" {
 			files = append(files, "templates/chart.html")
@@ -463,6 +469,12 @@ var flashes = map[string]string{
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("ok")] }
 
 var funcs = template.FuncMap{
+	"decimal": func(value *float64) string {
+		if value == nil {
+			return "–"
+		}
+		return strconv.FormatFloat(*value, 'f', 1, 64)
+	},
 	"time": func(unix int64) string {
 		if unix <= 0 {
 			return "–"

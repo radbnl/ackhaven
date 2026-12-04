@@ -134,3 +134,20 @@ func TestVerificationRequiredBeforeReadingBody(t *testing.T) {
 		t.Fatal("body was consumed")
 	}
 }
+
+func TestIntakePeakTracksOverlappingReservations(t *testing.T) {
+	now := time.Unix(100, 0)
+	h := NewHandler(Options{MaxActiveReceives: 2, Now: func() time.Time { return now }})
+	first, _ := h.reserveReceive(context.Background(), 1)
+	now = now.Add(time.Second)
+	second, _ := h.reserveReceive(context.Background(), 2)
+	first()
+	now = now.Add(time.Second)
+	third, _ := h.reserveReceive(context.Background(), 3)
+	second()
+	third()
+	stats := h.IntakeStats()
+	if stats.Peak != 2 || stats.PeakAt != 101 || stats.Active != 0 || stats.StartedAt != 100 || stats.Limit != 2 {
+		t.Fatal(stats)
+	}
+}

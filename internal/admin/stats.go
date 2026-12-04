@@ -89,9 +89,12 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		hours = append(hours, hourLine{HourStat: h, Slow: h.DelayMax >= slowDelaySeconds})
 	}
 	viewer := sess.user.Role == store.RoleViewer
+	var targets map[string]map[int64]string
 	if viewer {
 		stats.bySource = nil
 		types = nil
+	} else {
+		targets = s.eventDestinations()
 	}
 	period := strconv.Itoa(days) + " days · by receipt date"
 	buckets := dailyBuckets(stats.byDay)
@@ -105,7 +108,7 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		return
 	}
 	s.render(w, http.StatusOK, "stats", page{Viewer: viewer, Title: "Statistics", Nav: "stats", CSRF: sess.csrf, Data: map[string]any{
-		"Days": days, "Hours": hours, "Types": types, "Total": stats.total, "ByDay": stats.byDay, "BySource": stats.bySource, "KeepDays": s.o.Cfg.KeepDays,
+		"Performance": stats.performance, "Targets": targets, "Days": days, "Hours": hours, "Types": types, "Total": stats.total, "ByDay": stats.byDay, "BySource": stats.bySource, "KeepDays": s.o.Cfg.KeepDays,
 		"Capacity": capacity, "Volume": activityPlot(volumeMetric, period, buckets), "Delay": activityPlot(delayMetric, period, buckets), "Response": activityPlot(responseMetric, period, buckets),
 	}})
 }
@@ -131,6 +134,7 @@ type periodStats struct {
 	start           time.Time
 	total           statLine
 	byDay, bySource []statLine
+	performance     performanceStats
 }
 
 // periodStats supplies the same calendar days and delivery counts to the web UI and API.
@@ -166,5 +170,6 @@ func (s *Server) periodStats(ctx context.Context, now time.Time, days int) (peri
 		sourceLines = append(sourceLines, *l)
 	}
 	sort.Slice(sourceLines, func(i, j int) bool { return sourceLines[i].Received > sourceLines[j].Received })
-	return periodStats{start: start, total: total, byDay: dayLines, bySource: sourceLines}, nil
+	performance, err := s.performance(ctx, start.Unix(), now.Unix())
+	return periodStats{start: start, total: total, byDay: dayLines, bySource: sourceLines, performance: performance}, err
 }

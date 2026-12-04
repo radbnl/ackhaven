@@ -134,7 +134,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	})
 	a.sources.Subscribe(a.deliver.Sync)
 
-	a.janitor = deliver.NewJanitor(deliver.JanitorOptions{
+	janitorOptions := deliver.JanitorOptions{
 		Store:      st,
 		KeepDays:   cfg.KeepDays,
 		AlertURL:   cfg.AlertURL,
@@ -143,7 +143,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		Tick:       o.JanitorTick,
 		Now:        o.Now,
 		Log:        o.Log,
-	})
+	}
 
 	a.mirror = mirror.NewManager(mirror.Options{
 		Store: st, Sources: a.sources, RelaySecret: []byte(cfg.RelaySecret), MirrorSecret: []byte(cfg.MirrorSecret),
@@ -183,12 +183,13 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	if cfg.AdminPasswordHash != "" {
 		adminHandler, err := admin.New(admin.Options{
 			Cfg: cfg, Store: st, Sources: a.sources, Deliver: a.deliver, Mirror: a.mirror, Now: o.Now, Log: o.Log,
-			Debug: debugsend.New(st, cfg.DebugAllowedHosts, []byte(cfg.RelaySecret), o.Now),
+			IntakeStats: handler.IntakeStats, Debug: debugsend.New(st, cfg.DebugAllowedHosts, []byte(cfg.RelaySecret), o.Now),
 		})
 		if err != nil {
 			st.Close()
 			return nil, fmt.Errorf("could not initialize admin interface: %w", err)
 		}
+		janitorOptions.SampleQueue = adminHandler.RecordQueueSample
 		a.adminSrv = &http.Server{
 			Handler:           adminHandler,
 			MaxHeaderBytes:    64 << 10,
@@ -200,6 +201,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 			ErrorLog:     slog.NewLogLogger(o.Log.Handler(), slog.LevelWarn),
 		}
 	}
+	a.janitor = deliver.NewJanitor(janitorOptions)
 	return a, nil
 }
 

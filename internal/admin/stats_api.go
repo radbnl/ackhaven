@@ -71,22 +71,12 @@ func (s *Server) statsAPI(w http.ResponseWriter, r *http.Request) {
 	for _, d := range stats.byDay {
 		daily = append(daily, dailyMetrics{Date: d.Label, deliveryMetrics: metrics(d)})
 	}
-	var pending, oldest int64
-	for _, d := range queue.Destinations {
-		pending += d.Pending
-		if d.Oldest > 0 && (oldest == 0 || d.Oldest < oldest) {
-			oldest = d.Oldest
-		}
-	}
-	var age int64
-	if oldest > 0 {
-		age = max(0, now.Unix()-oldest)
-	}
+	sample := queue.sample()
 	snapshot := map[string]any{
 		"version": version, "build_id": buildID, "sampled_at": now, "period_start": stats.start, "days": days,
-		"keep_days": s.o.Cfg.KeepDays, "totals": metrics(stats.total), "daily": daily,
+		"performance": stats.performance, "keep_days": s.o.Cfg.KeepDays, "totals": metrics(stats.total), "daily": daily,
 		"queue": map[string]any{
-			"pending": pending, "oldest_age_seconds": age, "global_slots_in_use": queue.InUse, "global_slot_limit": queue.Limit,
+			"pending": sample.Pending, "oldest_age_seconds": sample.OldestAge, "global_slots_in_use": queue.InUse, "global_slot_limit": queue.Limit,
 			"waiting_for_endpoint_slot": queue.EndpointWait, "waiting_for_global_slot": queue.GlobalWait, "retry_scheduled": queue.Retry,
 			"held": queue.Held, "ready": queue.Ready,
 		},

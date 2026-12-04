@@ -714,6 +714,9 @@ func (s *Store) Cleanup(ctx context.Context, now int64, keepDays int) (int64, er
 			break
 		}
 	}
+	if _, err := s.w.ExecContext(ctx, `DELETE FROM queue_samples WHERE sampled_at < ?`, cutoff); err != nil {
+		return total, err
+	}
 	const day = 86400
 	if _, err := s.w.ExecContext(ctx, `DELETE FROM mirror_log WHERE at < ?`, now-7*day); err != nil {
 		return total, err

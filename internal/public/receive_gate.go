@@ -6,6 +6,21 @@ import (
 	"time"
 )
 
+// IntakeStats counts requests actively processing a body after slot admission.
+type IntakeStats struct {
+	StartedAt int64 `json:"started_at_unix"`
+	Active    int   `json:"active"`
+	Limit     int   `json:"limit"`
+	Peak      int   `json:"peak_active"`
+	PeakAt    int64 `json:"peak_at_unix,omitempty"`
+}
+
+func (h *Handler) IntakeStats() IntakeStats {
+	h.gateMu.Lock()
+	defer h.gateMu.Unlock()
+	return h.intake
+}
+
 type sourceGate struct {
 	slots chan struct{}
 	users int
@@ -38,7 +53,21 @@ func (h *Handler) reserveReceive(ctx context.Context, id int64) (func(), int) {
 	}
 	select {
 	case h.slots <- struct{}{}:
-		return func() { <-h.slots; <-gate.slots; dropUser() }, 0
+		h.gateMu.Lock()
+		h.intake.Active++
+		if h.intake.Active > h.intake.Peak {
+			h.intake.Peak = h.intake.Active
+			h.intake.PeakAt = h.o.Now().Unix()
+		}
+		h.gateMu.Unlock()
+		return func() {
+			h.gateMu.Lock()
+			h.intake.Active--
+			h.gateMu.Unlock()
+			<-h.slots
+			<-gate.slots
+			dropUser()
+		}, 0
 	case <-wait.Done():
 		<-gate.slots
 		dropUser()

@@ -15,20 +15,22 @@ import (
 )
 
 type JanitorOptions struct {
-	Store      *store.Store
-	KeepDays   int
-	AlertURL   string
-	AlertAfter time.Duration
-	Client     *http.Client
-	Tick       time.Duration
-	Now        func() time.Time
-	Log        *slog.Logger
+	SampleQueue func(context.Context, int64) error
+	Store       *store.Store
+	KeepDays    int
+	AlertURL    string
+	AlertAfter  time.Duration
+	Client      *http.Client
+	Tick        time.Duration
+	Now         func() time.Time
+	Log         *slog.Logger
 }
 
 // Janitor cleans up every hour and checks every minute whether the oldest
 // pending event calls for an alert.
 type Janitor struct {
 	o           JanitorOptions
+	lastSample  time.Time
 	lastCleanup time.Time
 	lastCheck   time.Time
 	lastAlert   time.Time
@@ -43,6 +45,12 @@ func (j *Janitor) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		now := j.o.Now()
+		if j.o.SampleQueue != nil && (j.lastSample.IsZero() || now.Sub(j.lastSample) >= store.QueueSampleInterval) {
+			j.lastSample = now
+			if err := j.o.SampleQueue(ctx, now.Unix()); err != nil && ctx.Err() == nil {
+				j.o.Log.Warn("could not record queue sample", "error", err)
+			}
+		}
 		if j.lastCleanup.IsZero() || now.Sub(j.lastCleanup) >= time.Hour {
 			j.lastCleanup = now
 			j.cleanup(ctx, now)

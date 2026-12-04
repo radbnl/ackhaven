@@ -66,6 +66,7 @@ type Handler struct {
 
 	slots         chan struct{}
 	gateMu        sync.Mutex
+	intake        IntakeStats // protected by gateMu
 	gates         map[int64]*sourceGate
 	diskMu        sync.Mutex
 	healthMu      sync.Mutex
@@ -77,7 +78,10 @@ func NewHandler(o Options) *Handler {
 	if o.MaxActiveReceives <= 0 {
 		o.MaxActiveReceives = 4
 	}
-	return &Handler{o: o, slots: make(chan struct{}, o.MaxActiveReceives), gates: make(map[int64]*sourceGate)}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return &Handler{o: o, intake: IntakeStats{StartedAt: o.Now().Unix(), Limit: o.MaxActiveReceives}, slots: make(chan struct{}, o.MaxActiveReceives), gates: make(map[int64]*sourceGate)}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@
 <a class="button{{if eq .Days 7}} on{{end}}" href="/stats?days=7">7 days</a>
 <a class="button{{if eq .Days 30}} on{{end}}" href="/stats?days=30">30 days</a></p>
 <p><small>Each destination counts as a separate delivery. The relay removes delivered and rejected events after {{.KeepDays}} days, so older deliveries are excluded.</small></p>
+{{template "performance" $}}
 {{template "chart" .Volume}}
 <div class="chart-grid">{{template "chart" .Delay}}{{template "chart" .Response}}</div>
 {{template "capacity" $}}
