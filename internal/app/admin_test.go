@@ -400,7 +400,7 @@ func TestAdmin23_VerifySecretStaysSecret(t *testing.T) {
 		t.Fatalf("incorrect token returned %d", resp.StatusCode)
 	}
 
-	pages := append([]string{fmt.Sprintf("/sources/%d", tok.ID), fmt.Sprintf("/sources/%d", hm.ID), fmt.Sprintf("/events/%d", row.ID)}, admin.PagePaths...)
+	pages := append([]string{fmt.Sprintf("/sources/%d", tok.ID), fmt.Sprintf("/sources/%d", hm.ID), fmt.Sprintf("/events/%d", row.ID), fmt.Sprintf("/events/webhook/%d", row.ReceiptID)}, admin.PagePaths...)
 	for _, path := range pages {
 		if _, body := a.get(path); strings.Contains(body, secret) {
 			t.Errorf("secret appeared on page %s", path)

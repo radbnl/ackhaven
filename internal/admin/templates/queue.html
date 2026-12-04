@@ -7,10 +7,23 @@
 <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="source" value="{{.Source}}">
 <button>Retry {{.Count}} pending {{if eq .Count 1}}delivery{{else}}deliveries{{end}} for {{if .Source}}{{.Source}}{{else}}all sources{{end}}</button></form>{{end}}
 </div>
+{{template "capacity" $}}
+{{if .Capacity.Destinations}}
+<h2>Capacity by destination</h2>
+<div class="scroll"><table>
+<tr><th>Source</th><th>Destination</th><th>Endpoint slots assigned</th><th>Processing</th><th>Global slot wait</th><th>Scheduled retries</th><th>Other pending deliveries</th><th>Oldest received</th></tr>
+{{range .Capacity.Destinations}}<tr><td>{{.Source}}</td><td>{{with index $.Data.Targets .Source .EndpointID}}{{.}}{{else}}Destination #{{.EndpointID}}{{end}}</td>
+<td>{{.Assigned}} / {{.Limit}}</td><td>{{.Active}}</td><td>{{.GlobalWait}}</td><td>{{.Retry}}</td><td>{{.Ready}}{{if .Ready}} · {{.ReadyReason}}{{end}}</td><td>{{time .Oldest}}</td></tr>{{end}}
+</table></div>{{end}}
+<h2>Pending deliveries</h2>
 {{if .Full}}<p>Showing the first 200 pending events.</p>{{end}}
 <div class="scroll"><table>
-<tr><th>ID</th><th>Source</th><th>Received</th><th>Attempts</th><th>Next attempt</th><th>Last error</th></tr>
-{{range .Events}}<tr><td><a href="/events/{{.ID}}">{{.ID}}</a></td><td>{{.Source}}</td><td>{{time .ReceivedAt}}</td><td>{{.Attempts}}</td><td>{{if gt .NextAttemptAt $now}}{{time .NextAttemptAt}}{{else}}now{{end}}</td><td><pre>{{.LastError}}</pre></td></tr>
-{{else}}<tr><td colspan="6">No pending events.</td></tr>{{end}}
+<tr><th>ID</th><th>Source</th><th>Destination</th><th>Queue state</th><th>Received</th><th>Attempts</th><th>Next attempt</th><th>Last error</th><th>Action</th></tr>
+{{range .Events}}<tr><td><a href="/events/{{.ID}}">{{.ID}}</a></td><td>{{.Source}}</td><td>{{$target := index $.Data.Targets .Source .EndpointID}}{{if $target}}{{$target}}{{else if .EndpointID}}Removed destination #{{.EndpointID}}{{else}}Primary destination (source removed){{end}}</td>
+<td>{{$.Data.Capacity.Reason .}}</td><td>{{time .ReceivedAt}}</td><td>{{.Attempts}}</td><td>{{if gt .NextAttemptAt $now}}{{time .NextAttemptAt}}{{else}}now{{end}}</td><td><pre>{{.LastError}}</pre></td>
+<td><form method="post" action="/events/{{.ID}}/reject?from=queue{{if $.Data.Source}}&amp;source={{$.Data.Source}}{{end}}">
+<input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Remove from queue</button>
+</form></td></tr>
+{{else}}<tr><td colspan="9">No pending events.</td></tr>{{end}}
 </table></div>
 {{end}}{{end}}

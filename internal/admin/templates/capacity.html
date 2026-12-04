@@ -1,0 +1,14 @@
+{{define "capacity"}}
+<section class="capacity">
+<div class="cardhead"><h2>Queue now</h2><span class="hint">{{time .Data.Capacity.SampledAt}} · <a href="">Refresh</a>{{if and (not .Viewer) (ne .Nav "queue")}} · <a href="/queue">Inspect queue →</a>{{end}}</span></div>
+{{with .Data.Capacity}}
+<dl class="capacity-counts">
+<div><dt>Global slots in use</dt><dd>{{.InUse}} / {{.Limit}}</dd></div>
+<div><dt>Waiting for endpoint slot</dt><dd>{{.EndpointWait}}</dd></div>
+<div><dt>Waiting for global slot</dt><dd>{{.GlobalWait}}</dd></div>
+<div><dt>Retry scheduled</dt><dd>{{.Retry}}</dd></div>
+<div><dt>Held by queue</dt><dd>{{.Held}}</dd></div>
+<div><dt>Ready to send</dt><dd>{{.Ready}}</dd></div>
+</dl>
+{{end}}</section>
+{{end}}

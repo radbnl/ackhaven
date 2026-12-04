@@ -35,14 +35,7 @@
 {{if .ClientIP}}<dt>Sender IP address</dt><dd>{{.ClientIP}}</dd>{{end}}
 </dl>
 
-<h2>Body</h2>
-{{if .BodyHex}}<p class="warn">The body contains invalid UTF-8. The first bytes are shown in hexadecimal.</p>{{end}}
-{{if .Truncated}}<p><small>Showing the first 64 KB.</small></p>{{end}}
-{{if $ev.BodySize}}<pre class="body">{{.Body}}</pre>{{else}}<p><small>This request had no body.</small></p>{{end}}
-
-<details><summary>Headers ({{len .Headers}})</summary>
-<div class="scroll"><table>{{range .Headers}}<tr><th>{{.Name}}</th><td><pre>{{.Value}}</pre></td></tr>{{else}}<tr><td>No headers.</td></tr>{{end}}</table></div>
-</details>
+{{template "request-preview" .Request}}
 
 {{if .Hosts}}<details id="manual-send"{{if .FormOpen}} open{{end}}><summary>Send manually to…</summary>
 <p><small>Send a copy of the event to a debug destination. The stored event stays unchanged.</small></p>

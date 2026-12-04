@@ -36,3 +36,29 @@ document.addEventListener("submit", function (e) {
   ok.value = "1";
   e.target.appendChild(ok);
 });
+
+for (const chart of document.querySelectorAll(".activity-chart")) {
+  const columns = Array.from(chart.querySelectorAll(".chart-column"));
+  const reading = chart.querySelector(".chart-reading");
+  if (!columns.length) continue;
+
+  function show(column) {
+    chart.querySelector("[data-active]")?.removeAttribute("data-active");
+    column.setAttribute("data-active", "");
+    reading.textContent = column.getAttribute("aria-label");
+  }
+  for (const [index, column] of columns.entries()) {
+    column.addEventListener("pointerenter", () => show(column));
+    column.addEventListener("click", () => show(column));
+    column.addEventListener("focus", () => {
+      for (const item of columns) item.tabIndex = item === column ? 0 : -1;
+      show(column);
+    });
+    column.addEventListener("keydown", (event) => {
+      const positions = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: columns.length - 1 };
+      if (!Object.hasOwn(positions, event.key)) return;
+      event.preventDefault();
+      columns[Math.max(0, Math.min(columns.length - 1, positions[event.key]))].focus();
+    });
+  }
+}

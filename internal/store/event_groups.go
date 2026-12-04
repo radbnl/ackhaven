@@ -52,23 +52,36 @@ func (s *Store) ListEventGroups(ctx context.Context, f EventFilter) ([]EventGrou
 		SELECT DISTINCT ` + receiptKey + ` FROM events WHERE ` + where + `
 		ORDER BY ` + receiptKey + ` DESC LIMIT ? OFFSET ?
 	)`
-	return s.queryEventGroups(ctx, selection, append(args, f.Limit, f.Offset)...)
+	return queryEventGroups(ctx, s.r, selection, append(args, f.Limit, f.Offset)...)
 }
 
-// EventGroup returns the webhook as long as any of its deliveries is retained.
-func (s *Store) EventGroup(ctx context.Context, id int64) (*EventGroup, error) {
-	groups, err := s.queryEventGroups(ctx, receiptKey+" = ?", id)
+// EventGroup loads the received request once, from the first retained delivery.
+// Its bodyLimit follows Event. The snapshot keeps the request and deliveries
+// together even when retention runs between the two reads.
+func (s *Store) EventGroup(ctx context.Context, id int64, bodyLimit int) (*EventGroup, error) {
+	tx, err := s.r.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	groups, err := queryEventGroups(ctx, tx, receiptKey+" = ?", id)
 	if err != nil {
 		return nil, err
 	}
 	if len(groups) == 0 {
 		return nil, ErrNotFound
 	}
-	return &groups[0], nil
+	group := &groups[0]
+	request, err := readEvent(ctx, tx, group.First.ID, bodyLimit)
+	if err != nil {
+		return nil, err
+	}
+	group.First, group.Deliveries[0] = request, request
+	return group, tx.Commit()
 }
 
-func (s *Store) queryEventGroups(ctx context.Context, selection string, args ...any) ([]EventGroup, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT `+receiptKey+`, id, coalesce(source,''), coalesce(event_id,''),
+func queryEventGroups(ctx context.Context, db eventReader, selection string, args ...any) ([]EventGroup, error) {
+	rows, err := db.QueryContext(ctx, `SELECT `+receiptKey+`, id, coalesce(source,''), coalesce(event_id,''),
 		coalesce(received_at,0), coalesce(event_type,''), coalesce(method,'POST'), coalesce(path,''),
 		coalesce(endpoint_id,0), coalesce(status,'pending'), coalesce(attempts,0), coalesce(last_error,'')
 		FROM events WHERE `+selection+` ORDER BY `+receiptKey+` DESC, id ASC`, args...)

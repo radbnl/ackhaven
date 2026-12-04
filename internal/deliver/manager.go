@@ -66,11 +66,12 @@ type Manager struct {
 	baseCtx context.Context
 	cancel  context.CancelFunc
 
-	mu      sync.Mutex
-	workers map[workerKey]*worker
-	last    map[workerKey]<-chan struct{} // done channel of the previous worker per queue
-	closed  bool
-	wg      sync.WaitGroup
+	mu       sync.Mutex
+	workers  map[workerKey]*worker
+	assigned map[int64]slotAssignment
+	last     map[workerKey]<-chan struct{} // done channel of the previous worker per queue
+	closed   bool
+	wg       sync.WaitGroup
 
 	amu      sync.Mutex
 	attempts map[int64]Attempt
@@ -102,6 +103,7 @@ func NewManager(o Options) *Manager {
 	return &Manager{
 		o: o, baseCtx: ctx, cancel: cancel, slots: make(chan struct{}, 8),
 		workers:  map[workerKey]*worker{},
+		assigned: map[int64]slotAssignment{},
 		last:     map[workerKey]<-chan struct{}{},
 		attempts: map[int64]Attempt{},
 	}
@@ -324,14 +326,10 @@ func (m *Manager) target(key workerKey) (*source.Source, string, bool) {
 func (m *Manager) attempt(w *worker, id int64, hold *int64) error {
 	// Wait before loading the body. Stopping a source or shutting down must
 	// also release workers that are waiting for an available delivery slot.
-	select {
-	case m.slots <- struct{}{}:
-		defer func() { <-m.slots }()
-	case <-w.stop:
-		return nil
-	case <-m.baseCtx.Done():
+	if !m.acquireSlot(w, id) {
 		return nil
 	}
+	defer m.releaseSlot(id)
 	src, target, ok := m.target(w.key)
 	if !ok {
 		return nil

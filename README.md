@@ -64,11 +64,11 @@ With the closed-port target, `docker compose exec relay /relay pending` shows on
 Run `docker compose run --rm relay hash-password`, add the printed single-quoted `ADMIN_PASSWORD_HASH=…` assignment to `.env`, then run `docker compose up -d`. Sign in as `admin` on port `8081`. The hash bootstraps the first account and enables the admin listener. YAML sources seed an empty database once. Edit destinations under **Sources** and inspect delivery attempts under **Events**. [Local admin](http://localhost:8081) · [Configuration reference](config.example.yaml) · [Environment variables](.env.example)
 
 <details>
-<summary>Admin overview with a delayed delivery and a source awaiting verification</summary>
+<summary>Admin overview with delivery charts and a delayed queue</summary>
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/images/admin-overview-mobile.png">
-  <img src="docs/images/admin-overview.png" alt="The warehouse delay alert links to its queue. The source table also flags catalog for missing sender verification.">
+  <img src="docs/images/admin-overview.png" alt="Hourly charts show delivery volume and delay. Four warehouse deliveries are pending, and the catalog source needs sender verification.">
 </picture>
 
 </details>
@@ -94,7 +94,11 @@ For a sender that cannot authenticate, open **Sources → Manage → Sender veri
 
 **Routing and ordering.** A queue source can read its event type from a JSON field such as `event` or a header such as `header:X-Event-Type`. JSON type extraction reads bodies up to 2 MiB. For larger bodies, use a header to route by type. Each destination has its own filter and queue. An empty filter matches every type. If no filter matches, Ackhaven acknowledges the event and keeps a rejected row. At the default concurrency of one, a delivery waiting for a retry holds later events for that destination. A final rejection releases the queue. Raising concurrency allows out-of-order delivery.
 
-**Events** shows one row per incoming queue webhook. Click a webhook to open its detail page, or use the arrow to expand it in the list. Both show each destination’s delivery status, attempt count and last error, even when only one delivery matches your search. Open a delivery number to inspect the request or replay it to that destination.
+**Events** shows one row per incoming queue webhook. Click a webhook to see its received body, stored headers and deliveries together. The arrow expands delivery status, attempts and errors inline. Open a delivery number to replay it to that destination.
+
+**Overview** charts delivery volume and delay for the last 24 hourly buckets. **Statistics** also charts destination response times for today, 7 days or 30 days. Each bar groups delivery records by receipt time. Select a bar for its exact values.
+
+**Queue now** shows how many deliveries are waiting for an endpoint slot or a global slot, how many are scheduled for retry, and how many their queue is holding. Open **Queue** for counts per destination and the reason each delivery is waiting. Select **Remove from queue** beside a delivery and confirm to stop its future retries. The delivery remains in **Events** as rejected, and other destinations continue independently.
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/images/destination-queues-mobile.svg">

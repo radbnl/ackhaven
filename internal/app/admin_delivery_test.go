@@ -22,6 +22,78 @@ func requirePageText(t *testing.T, page string, fragments ...string) {
 	}
 }
 
+func TestQueueRemovesOnlyTheConfirmedDelivery(t *testing.T) {
+	h := start(t, withAdmin())
+	receiver := newPortal(t)
+	receiver.SetDown(true)
+	src := h.addSource(source.Input{Name: "orders", Target: receiver.URL()})
+	fe, err := h.app.Sources().AddEndpoint(context.Background(), src.ID, "archive", receiver.URL()+"/archive", "", source.Actor{})
+	if err != nil || len(fe) != 0 {
+		t.Fatal(fe, err)
+	}
+	receipt := h.post("/in/orders", nil, []byte("order 42"))
+	row := h.waitAttempts("orders", receipt.EventID, 1)
+	a := h.loggedIn()
+	_, queue := a.get("/queue?source=orders")
+	path := fmt.Sprintf("/events/%d/reject?from=queue&source=orders", row.ID)
+	requirePageText(t, queue, strings.ReplaceAll(path, "&", "&amp;"), "Remove from queue", "archive")
+	resp, confirmation := a.post(path, nil)
+	if resp.StatusCode != http.StatusOK || h.event("orders", receipt.EventID).Status != store.StatusPending {
+		t.Fatal("opening the confirmation changed the queue")
+	}
+	requirePageText(t, confirmation, strings.ReplaceAll(path, "&", "&amp;"), `href="/queue?source=orders"`)
+	for _, result := range []string{"rejected", "notpending"} {
+		resp, _ = a.post(path, url.Values{"confirm": {"1"}})
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/queue?ok="+result+"&source=orders" {
+			t.Fatalf("unexpected queue redirect: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	_, queue = a.get("/queue?source=orders")
+	requirePageText(t, queue, "archive", "Retry 1 pending delivery")
+	if strings.Contains(queue, fmt.Sprintf(`href="/events/%d"`, row.ID)) || h.auditActions()["event rejected"] != 1 {
+		t.Fatal("the removed delivery remained queued or the repeated request duplicated the audit entry")
+	}
+	_, webhook := a.get(fmt.Sprintf("/events/webhook/%d", row.ReceiptID))
+	requirePageText(t, webhook, "1 rejected", "1 pending", "order 42")
+}
+
+func TestQueueCapacityDistinguishesEndpointAndGlobalLimits(t *testing.T) {
+	h := start(t, withAdmin())
+	receiver := newPortal(t)
+	receiver.Block()
+	defer receiver.Release()
+	h.addSource(source.Input{Name: "orders", Target: receiver.URL(), Concurrency: "10"})
+	a := h.loggedIn()
+	for i := 0; i < 13; i++ {
+		h.post("/in/orders", nil, []byte("order"))
+	}
+	receiver.WaitFor(8)
+	eventually(t, "queue attributes every pending delivery to its current wait", func() bool {
+		_, page := a.get("/queue")
+		return strings.Count(page, "<td>Processing</td>") == 8 &&
+			strings.Count(page, "<td>Waiting for global slot</td>") == 2 &&
+			strings.Count(page, "<td>Waiting for endpoint slot</td>") == 3
+	})
+	for _, path := range []string{"/", "/stats", "/queue"} {
+		_, page := a.get(path)
+		requirePageText(t, page, "Global slots in use</dt><dd>8 / 8", "Waiting for endpoint slot</dt><dd>3", "Waiting for global slot</dt><dd>2")
+	}
+}
+
+func TestQueueCapacityDistinguishesRetryFromOrdering(t *testing.T) {
+	h := start(t, withAdmin())
+	receiver := newPortal(t)
+	receiver.SetStatus(503, "retry later")
+	h.addSource(source.Input{Name: "orders", Target: receiver.URL()})
+	first := h.post("/in/orders", nil, []byte("first"))
+	h.waitAttempts("orders", first.EventID, 1)
+	h.post("/in/orders", nil, []byte("second"))
+	a := h.loggedIn()
+	_, page := a.get("/queue")
+	requirePageText(t, page, "Waiting for endpoint slot</dt><dd>0", "Retry scheduled</dt><dd>1", "Held by queue</dt><dd>1",
+		"<td>Behind oldest retry</td>", "<td>Retry scheduled</td>")
+}
+
 func TestAdminVerificationStatusMatchesIntake(t *testing.T) {
 	h := start(t, withAdmin(), withYAML("require_source_verification: true"))
 	p := newPortal(t)
@@ -117,6 +189,7 @@ func TestAdminRetryKeepsAlarmSourceBeyondFirstPage(t *testing.T) {
 		t.Fatal("delayed sources must each link to their own queue")
 	}
 	_, page = a.get("/queue")
+	requirePageText(t, page, "Held by queue</dt><dd>200", "Retry scheduled</dt><dd>2")
 	if !strings.Contains(page, "Retry 202 pending deliveries for all sources") || !strings.Contains(page, "warehouse (1)") {
 		t.Fatal("queue scopes or totals were truncated to the first 200 rows")
 	}

@@ -9,6 +9,8 @@
 {{if $viewer}}<div class="tile{{if .RejectedToday}} bad{{end}}">{{else}}<a class="tile{{if .RejectedToday}} bad{{end}}" href="/events?status=rejected">{{end}}<span>Rejected today</span><strong>{{.RejectedToday}}</strong>{{if $viewer}}</div>{{else}}<small>view the reason for each event</small></a>{{end}}
 {{if $viewer}}<div class="tile">{{else}}<a class="tile" href="/sources">{{end}}<span>Sources</span><strong>{{.Sources}}</strong><small>{{if .Disabled}}{{.Disabled}} disabled{{else}}all enabled{{end}}</small>{{if $viewer}}</div>{{else}}</a>{{end}}
 </div>{{end}}
+<div class="chart-grid">{{template "chart" .Volume}}{{template "chart" .Delay}}</div>
+{{template "capacity" $}}
 {{if not $viewer}}<h2>Status by source</h2>
 <div class="scroll"><table>
 <tr><th>Source</th><th>State</th><th class="num">Pending</th><th class="num">Delivered</th><th class="num">Rejected</th><th>Last received</th><th>Oldest pending</th></tr>

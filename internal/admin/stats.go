@@ -76,7 +76,15 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 	if len(types) == 1 && types[0].Type == "" {
 		types = nil // no source reads an event type
 	}
-	hourRows, _ := s.o.Store.HourlyStats(r.Context(), now.Add(-24*time.Hour).Unix())
+	hourStart := now.Truncate(time.Hour).Add(-23 * time.Hour)
+	if days == 1 {
+		hourStart = start
+	}
+	hourRows, err := s.o.Store.HourlyStats(r.Context(), hourStart.Unix())
+	if err != nil {
+		s.fail(w, sess, err)
+		return
+	}
 	var hours []hourLine
 	for _, h := range hourRows {
 		hours = append(hours, hourLine{HourStat: h, Slow: h.DelayMax >= slowDelaySeconds})
@@ -95,14 +103,12 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		bySource[row.Source].add(row)
 	}
 	var dayLines, sourceLines []statLine
-	var peak int64 = 1
 	for d := 0; d < days; d++ {
 		label := start.AddDate(0, 0, days-1-d).Format("2006-01-02")
 		line := statLine{Label: label}
 		if l := byDay[label]; l != nil {
 			line = *l
 		}
-		peak = max(peak, line.Received)
 		dayLines = append(dayLines, line)
 	}
 	for _, l := range bySource {
@@ -114,8 +120,20 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		sourceLines = nil
 		types = nil
 	}
+	period := strconv.Itoa(days) + " days · by receipt date"
+	buckets := dailyBuckets(dayLines)
+	if days == 1 {
+		period = "Today · by receipt hour"
+		buckets = hourlyBuckets(hourRows, start, now)
+	}
+	capacity, err := s.queueCapacity(r.Context(), now.Unix(), "")
+	if err != nil {
+		s.fail(w, sess, err)
+		return
+	}
 	s.render(w, http.StatusOK, "stats", page{Viewer: viewer, Title: "Statistics", Nav: "stats", CSRF: sess.csrf, Data: map[string]any{
-		"Days": days, "Hours": hours, "Types": types, "Total": total, "ByDay": dayLines, "BySource": sourceLines, "Peak": peak, "KeepDays": s.o.Cfg.KeepDays,
+		"Days": days, "Hours": hours, "Types": types, "Total": total, "ByDay": dayLines, "BySource": sourceLines, "KeepDays": s.o.Cfg.KeepDays,
+		"Capacity": capacity, "Volume": activityPlot(volumeMetric, period, buckets), "Delay": activityPlot(delayMetric, period, buckets), "Response": activityPlot(responseMetric, period, buckets),
 	}})
 }
 

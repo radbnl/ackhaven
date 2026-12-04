@@ -107,6 +107,7 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 		t.Fatalf("webhook detail returned %d", resp.StatusCode)
 	}
 	requirePageText(t, page, r1.EventID, "2 of 3 delivered", "1 pending", "Primary destination", "boekhouding", "archief",
+		"Received body", "Stored headers", "application/json", "&#34;event&#34;: &#34;receipts.completed&#34;",
 		fmt.Sprintf(`href="/events/%d"`, mainRow.ID), fmt.Sprintf(`href="/events/%d"`, bookRow.ID), fmt.Sprintf(`href="/events/%d"`, archiveRow.ID))
 	if strings.Contains(page, "orders.created") || strings.Contains(page, "/replay") {
 		t.Fatal("webhook detail should contain only this webhook and actions should belong to individual deliveries")
@@ -138,6 +139,7 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 	}
 	_, page = a.get(fmt.Sprintf("/events/webhook/%d", ev.ID))
 	requirePageText(t, page, skipped.EventID, "No matching destination", fmt.Sprintf(`href="/events/%d"`, ev.ID))
+	requirePageText(t, page, "&#34;n&#34;: 6", "application/json")
 	if strings.Contains(page, "0 of 1 delivered") {
 		t.Fatal("filtered webhook detail should not count the retained request as a delivery")
 	}

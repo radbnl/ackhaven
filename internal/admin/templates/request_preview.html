@@ -1,0 +1,9 @@
+{{define "request-preview"}}
+<h2>Received body</h2>
+{{if .BodyHex}}<p class="warn">The body contains invalid UTF-8. The first bytes are shown in hexadecimal.</p>
+{{else if .Truncated}}<p><small>Showing the first 64 KB.</small></p>{{end}}
+{{if .BodySize}}<pre class="body">{{.Body}}</pre>{{else}}<p><small>This request had no body.</small></p>{{end}}
+<details><summary>Stored headers ({{len .Headers}})</summary>
+<div class="scroll"><table>{{range .Headers}}<tr><th scope="row">{{.Name}}</th><td><pre>{{.Value}}</pre></td></tr>{{else}}<tr><td>No headers.</td></tr>{{end}}</table></div>
+</details>
+{{end}}

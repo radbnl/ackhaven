@@ -253,6 +253,15 @@ func insertEvent(ctx context.Context, x execer, sourceID int64, ev *Event, recei
 // Event returns one event. bodyLimit < 0 loads the whole body, otherwise at
 // most bodyLimit bytes (0 = none); BodySize always holds the full size.
 func (s *Store) Event(ctx context.Context, id int64, bodyLimit int) (*Event, error) {
+	return readEvent(ctx, s.r, id, bodyLimit)
+}
+
+type eventReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func readEvent(ctx context.Context, db eventReader, id int64, bodyLimit int) (*Event, error) {
 	q := `SELECT ` + eventCols + `, body FROM events WHERE id = ?`
 	args := []any{id}
 	if bodyLimit >= 0 {
@@ -260,7 +269,7 @@ func (s *Store) Event(ctx context.Context, id int64, bodyLimit int) (*Event, err
 		args = []any{bodyLimit, id}
 	}
 	var body []byte
-	ev, err := scanEvent(s.r.QueryRowContext(ctx, q, args...), &body)
+	ev, err := scanEvent(db.QueryRowContext(ctx, q, args...), &body)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

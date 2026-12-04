@@ -42,7 +42,7 @@ func (s *Server) confirmed(w http.ResponseWriter, r *http.Request, sess *session
 		return true
 	}
 	s.render(w, http.StatusOK, "confirm", page{Title: title, Nav: nav, CSRF: sess.csrf,
-		Data: map[string]any{"Question": question, "Action": r.URL.Path, "Back": back}})
+		Data: map[string]any{"Question": question, "Action": r.URL.RequestURI(), "Back": back}})
 	return false
 }
 
@@ -126,13 +126,27 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request, sess *session)
 		rejected += n
 	}
 	totals := s.tiles(ctx, now, rows)
+	since := now.Truncate(time.Hour).Add(-23 * time.Hour)
+	hours, err := s.o.Store.HourlyStats(ctx, since.Unix())
+	if err != nil {
+		s.fail(w, sess, err)
+		return
+	}
+	buckets := hourlyBuckets(hours, since, now)
+	const period = "Last 24 hours · by receipt hour"
+	capacity, err := s.queueCapacity(ctx, now.Unix(), "")
+	if err != nil {
+		s.fail(w, sess, err)
+		return
+	}
 	viewer := sess.user.Role == store.RoleViewer
 	if viewer {
 		rows = nil
 		stuck = nil
 	}
 	s.render(w, http.StatusOK, "overview", page{Viewer: viewer, Title: "Overview", Nav: "overview", CSRF: sess.csrf, Flash: flash(r),
-		Data: map[string]any{"Rows": rows, "Tiles": totals, "Stuck": stuck, "RejectedToday": rejected, "AlertAfter": int64(s.o.Cfg.AlertAfterSeconds)}})
+		Data: map[string]any{"Rows": rows, "Tiles": totals, "Stuck": stuck, "RejectedToday": rejected, "AlertAfter": int64(s.o.Cfg.AlertAfterSeconds),
+			"Capacity": capacity, "Volume": activityPlot(volumeMetric, period, buckets), "Delay": activityPlot(delayMetric, period, buckets)}})
 }
 
 // ---- sources ----
@@ -484,7 +498,7 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request, sess *session
 }
 
 func (s *Server) eventGroupDetail(w http.ResponseWriter, r *http.Request, sess *session) {
-	group, err := s.o.Store.EventGroup(r.Context(), pathID(r))
+	group, err := s.o.Store.EventGroup(r.Context(), pathID(r), previewBytes)
 	if errors.Is(err, store.ErrNotFound) {
 		s.message(w, sess, http.StatusNotFound, "This webhook no longer exists.")
 		return
@@ -493,7 +507,10 @@ func (s *Server) eventGroupDetail(w http.ResponseWriter, r *http.Request, sess *
 		s.fail(w, sess, err)
 		return
 	}
-	data := webhookView{group, s.eventDestinations()[group.First.Source]}
+	data := struct {
+		webhookView
+		Request requestPreview
+	}{webhookView{group, s.eventDestinations()[group.First.Source]}, previewRequest(group.First)}
 	s.render(w, http.StatusOK, "event_group", page{Title: fmt.Sprintf("Webhook #%d", group.ID), Nav: "events", CSRF: sess.csrf, Data: data})
 }
 
@@ -519,6 +536,30 @@ func preview(body []byte, full int64) (text string, isHex bool) {
 	return hex.Dump(body), true
 }
 
+type requestPreview struct {
+	Headers            []headerRow
+	Body               string
+	BodySize           int64
+	BodyHex, Truncated bool
+}
+
+func previewRequest(ev *store.Event) requestPreview {
+	var headers []headerRow
+	for k, v := range ev.Headers {
+		headers = append(headers, headerRow{k, v})
+	}
+	sort.Slice(headers, func(i, j int) bool { return headers[i].Name < headers[j].Name })
+	text, isHex := preview(ev.Body, ev.BodySize)
+	if !isHex && ev.BodySize == int64(len(ev.Body)) {
+		// Indent JSON for reading. It stays plain text in a <pre>.
+		var pretty bytes.Buffer
+		if json.Indent(&pretty, ev.Body, "", "  ") == nil {
+			text = pretty.String()
+		}
+	}
+	return requestPreview{Headers: headers, Body: text, BodySize: ev.BodySize, BodyHex: isHex, Truncated: ev.BodySize > int64(len(ev.Body))}
+}
+
 func (s *Server) eventDetail(w http.ResponseWriter, r *http.Request, sess *session) {
 	s.showEvent(w, r, sess, http.StatusOK, "", nil)
 }
@@ -534,24 +575,11 @@ func (s *Server) showEvent(w http.ResponseWriter, r *http.Request, sess *session
 		s.fail(w, sess, err)
 		return
 	}
-	var headers []headerRow
-	for k, v := range ev.Headers {
-		headers = append(headers, headerRow{k, v})
-	}
-	sort.Slice(headers, func(i, j int) bool { return headers[i].Name < headers[j].Name })
-	text, isHex := preview(ev.Body, ev.BodySize)
-	if !isHex && ev.BodySize == int64(len(ev.Body)) {
-		// Indent JSON for reading. It stays plain text in a <pre>.
-		var pretty bytes.Buffer
-		if json.Indent(&pretty, ev.Body, "", "  ") == nil {
-			text = pretty.String()
-		}
-	}
 	mirror, _ := s.o.Store.MirrorLogFor(ctx, ev.Source, ev.EventID)
 	debug, _ := s.o.Store.ListDebugLog(ctx, ev.ID)
 	src, known := s.o.Sources.ByName(ev.Source)
 	data := map[string]any{
-		"Event": ev, "Headers": headers, "Body": text, "BodyHex": isHex, "Truncated": ev.BodySize > int64(len(ev.Body)),
+		"Event": ev, "Request": previewRequest(ev),
 		"Mirror": mirror, "DebugLog": debug, "Known": known, "Pending": ev.Status == store.StatusPending,
 		"Methods": source.DefaultMethods, "Destination": replayDestination(src, ev), "ClientIP": ev.Headers["x-relay-client-ip"], "Now": s.o.Now().Unix(),
 		"ContentType": ev.Headers["content-type"], "SingleAttempt": ev.Headers[store.HeaderSingleAttempt] != "",
@@ -634,20 +662,42 @@ func (s *Server) eventReject(w http.ResponseWriter, r *http.Request, sess *sessi
 		s.fail(w, sess, err)
 		return
 	}
+	back := url.URL{Path: fmt.Sprintf("/events/%d", id)}
+	params := url.Values{}
+	if r.URL.Query().Get("from") == "queue" {
+		back.Path = "/queue"
+		if name := r.URL.Query().Get("source"); name != "" {
+			params.Set("source", name)
+			back.RawQuery = params.Encode()
+		}
+		if ev.Status == store.StatusPending {
+			src, _ := s.o.Sources.ByName(ev.Source)
+			target := replayDestination(src, ev)
+			question := fmt.Sprintf("Remove delivery #%d from the queue for %s?", id, ev.Source)
+			if target != "" {
+				question += " Destination: " + target + "."
+			}
+			question += " This stops future retries. A request already in progress can still finish."
+			if !s.confirmed(w, r, sess, "Remove from queue", question, "queue", back.String()) {
+				return
+			}
+		}
+	}
 	ok, err := s.o.Store.RejectPending(r.Context(), id, "manually rejected (admin interface)",
 		s.audit(r, "event rejected", ev.Source, fmt.Sprintf("event %d", id)))
 	if err != nil {
 		s.fail(w, sess, err)
 		return
 	}
-	if !ok {
-		http.Redirect(w, r, fmt.Sprintf("/events/%d?ok=notpending", id), http.StatusSeeOther)
-		return
+	params.Set("ok", "notpending")
+	if ok {
+		params.Set("ok", "rejected")
+		if src, found := s.o.Sources.ByName(ev.Source); found {
+			s.o.Deliver.Wake(src.ID)
+		}
 	}
-	if src, found := s.o.Sources.ByName(ev.Source); found {
-		s.o.Deliver.Wake(src.ID)
-	}
-	http.Redirect(w, r, fmt.Sprintf("/events/%d?ok=rejected", id), http.StatusSeeOther)
+	back.RawQuery = params.Encode()
+	http.Redirect(w, r, back.String(), http.StatusSeeOther)
 }
 
 // ---- queue ----
@@ -659,11 +709,13 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request, sess *session) {
 		s.fail(w, sess, err)
 		return
 	}
-	counts, err := s.o.Store.PendingCounts(r.Context())
+	now := s.o.Now().Unix()
+	capacity, err := s.queueCapacity(r.Context(), now, name)
 	if err != nil {
 		s.fail(w, sess, err)
 		return
 	}
+	counts := capacity.Counts
 	count := counts[name]
 	if name == "" {
 		for _, n := range counts {
@@ -674,7 +726,7 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request, sess *session) {
 		counts[name] = 0
 	}
 	s.render(w, http.StatusOK, "queue", page{Title: "Queue", Nav: "queue", CSRF: sess.csrf, Flash: flash(r),
-		Data: map[string]any{"Events": events, "Counts": counts, "Source": name, "Count": count, "Now": s.o.Now().Unix(), "Full": count > 200}})
+		Data: map[string]any{"Events": events, "Counts": counts, "Source": name, "Count": count, "Now": now, "Capacity": capacity, "Full": count > 200, "Targets": s.eventDestinations()}})
 }
 
 func (s *Server) queueRetry(w http.ResponseWriter, r *http.Request, sess *session) {

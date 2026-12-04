@@ -45,6 +45,7 @@ type Deliverer interface {
 	Wake(sourceID int64)
 	WakeAll()
 	LastAttempt(eventRowID int64) (deliver.Attempt, bool)
+	Capacity() deliver.Capacity
 }
 
 // MirrorStats reports copies dropped from a full mirror queue.
@@ -95,6 +96,15 @@ func New(o Options) (*Server, error) {
 		files := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if name == "events" || name == "event_group" {
 			files = append(files, "templates/deliveries.html")
+		}
+		if name == "event" || name == "event_group" {
+			files = append(files, "templates/request_preview.html")
+		}
+		if name == "overview" || name == "stats" {
+			files = append(files, "templates/chart.html")
+		}
+		if name == "overview" || name == "stats" || name == "queue" {
+			files = append(files, "templates/capacity.html")
 		}
 		t, err := template.New("").Funcs(funcs).ParseFS(assets, files...)
 		if err != nil {
