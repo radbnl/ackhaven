@@ -44,15 +44,43 @@ type EventGroup struct {
 
 const receiptKey = "COALESCE(receipt_id, id)"
 
-// ListEventGroups pages matching receipts, then loads all of their deliveries
-// in the same SQLite snapshot, including siblings outside the status filter.
-func (s *Store) ListEventGroups(ctx context.Context, f EventFilter) ([]EventGroup, error) {
+type EventListTotals struct {
+	Webhooks, Records, Delivered, Pending, OpenRejections, Acknowledged int64
+}
+
+type EventGroupPage struct {
+	Groups []EventGroup
+	Totals EventListTotals
+}
+
+// Totals count matching rows before pagination. Expanded webhook groups also
+// include their siblings. Both reads share a snapshot as deliveries change.
+func (s *Store) ListEventGroups(ctx context.Context, f EventFilter) (EventGroupPage, error) {
+	var page EventGroupPage
+	tx, err := s.r.BeginTx(ctx, nil)
+	if err != nil {
+		return page, err
+	}
+	defer tx.Rollback()
 	where, args := f.conditions()
+	t := &page.Totals
+	err = tx.QueryRowContext(ctx, `SELECT count(distinct `+receiptKey+`), count(*),
+		count(*) FILTER (WHERE status='delivered'), count(*) FILTER (WHERE coalesce(status,'pending')='pending'),
+		count(*) FILTER (WHERE status='rejected' AND acknowledged_at IS NULL),
+		count(*) FILTER (WHERE status='rejected' AND acknowledged_at IS NOT NULL)
+		FROM events WHERE `+where, args...).Scan(&t.Webhooks, &t.Records, &t.Delivered, &t.Pending, &t.OpenRejections, &t.Acknowledged)
+	if err != nil {
+		return page, err
+	}
 	selection := receiptKey + ` IN (
 		SELECT DISTINCT ` + receiptKey + ` FROM events WHERE ` + where + `
 		ORDER BY ` + receiptKey + ` DESC LIMIT ? OFFSET ?
 	)`
-	return queryEventGroups(ctx, s.r, selection, append(args, f.Limit, f.Offset)...)
+	page.Groups, err = queryEventGroups(ctx, tx, selection, append(args, f.Limit, f.Offset)...)
+	if err != nil {
+		return page, err
+	}
+	return page, tx.Commit()
 }
 
 // EventGroup loads the received request once, from the first retained delivery.

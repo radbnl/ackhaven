@@ -37,7 +37,8 @@ func TestExistingWebhookGroupsAndPagination(t *testing.T) {
 	page := func(f EventFilter, id int64, sender string, count int) EventGroup {
 		t.Helper()
 		f.Limit = 1
-		groups, err := st.ListEventGroups(ctx, f)
+		result, err := st.ListEventGroups(ctx, f)
+		groups := result.Groups
 		if err != nil || len(groups) != 1 {
 			t.Fatalf("list groups: %v, %v", groups, err)
 		}
@@ -77,5 +78,35 @@ func TestExistingWebhookGroupsAndPagination(t *testing.T) {
 	}
 	if _, err := st.EventGroup(ctx, 7, 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a sibling delivery ID should not identify a separate webhook: %v", err)
+	}
+}
+
+func TestEventListTotalsFollowFiltersAcrossPages(t *testing.T) {
+	st := openTemp(t)
+	ctx := context.Background()
+	_, err := st.w.ExecContext(ctx, `INSERT INTO events(id,source,event_id,receipt_id,status,received_at,event_type,body,acknowledged_at) VALUES
+		(1,'shop','first',NULL,'delivered',10,'order','secret fixture',NULL),
+		(2,'shop','first-copy',1,'rejected',10,'order','secret fixture',NULL),
+		(3,'shop','second',NULL,'rejected',12,'order','secret fixture',14),
+		(4,'shop','third',NULL,'pending',13,'quote','else',NULL),
+		(5,'shop','fourth',NULL,'rejected',18,'order','secret fixture',NULL),
+		(6,'other','fifth',NULL,'rejected',12,'order','secret fixture',NULL)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := EventFilter{Limit: 1}
+	all, err := st.ListEventGroups(ctx, f)
+	if err != nil || all.Totals != (EventListTotals{Webhooks: 5, Records: 6, Delivered: 1, Pending: 1, OpenRejections: 3, Acknowledged: 1}) {
+		t.Fatal(all.Totals, err)
+	}
+	f = EventFilter{Source: "shop", Status: StatusRejected, Type: "order", From: 10, To: 18, Search: "secret fixture", InBody: true, Limit: 1, Offset: 1}
+	match, err := st.ListEventGroups(ctx, f)
+	if err != nil || match.Totals != (EventListTotals{Webhooks: 2, Records: 2, OpenRejections: 1, Acknowledged: 1}) || len(match.Groups) != 1 || len(match.Groups[0].Deliveries) != 2 {
+		t.Fatal(match, err)
+	}
+	f.Search = "no matching body"
+	empty, err := st.ListEventGroups(ctx, f)
+	if err != nil || empty.Totals != (EventListTotals{}) {
+		t.Fatal(empty, err)
 	}
 }

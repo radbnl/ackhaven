@@ -96,6 +96,9 @@ func TestAcknowledgementAffectsStatsAndReplay(t *testing.T) {
 		}
 		_, stats := a.get("/stats")
 		requirePageText(t, stats, fmt.Sprintf("<dt>Delivery records</dt><dd>%d</dd>", want), fmt.Sprintf("<dt>Rejected</dt><dd>%d</dd>", want))
+		if strings.Contains(stats, "Review rejections") != (want == 1) || strings.Contains(stats, ">on time</span>") {
+			t.Fatal("rejection-only statistics show the wrong action or timing state")
+		}
 		_, dashboard := a.get("/")
 		if strings.Contains(dashboard, "Rejected today: 1.") != (want == 1) {
 			t.Fatal("dashboard rejection mismatch")
@@ -120,6 +123,7 @@ func TestAcknowledgementAffectsStatsAndReplay(t *testing.T) {
 		}
 		readStats(action.want)
 		_, results = a.get(listPath)
+		requirePageText(t, results, "Matching webhooks</span><strong>1</strong>", fmt.Sprintf("<small>%d acknowledged</small>", 1-action.want))
 		if strings.Contains(results, "Undo acknowledgement") != (action.want == 0) {
 			t.Fatal("rejected list does not reflect acknowledgement")
 		}

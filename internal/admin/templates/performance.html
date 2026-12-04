@@ -1,19 +1,38 @@
-{{define "performance"}}{{with .Data.Performance}}
-<section aria-label="Peak traffic">
-<h2>Peak traffic</h2>
-<div class="tiles small">
-<div class="tile"><span>Webhooks in one second</span><strong>{{.Traffic.WebhooksPerSecond.Value}}</strong><small>{{time .Traffic.WebhooksPerSecond.At}}</small></div>
-<div class="tile"><span>Webhooks in one clock minute</span><strong>{{.Traffic.WebhooksPerMinute.Value}}</strong><small>{{time .Traffic.WebhooksPerMinute.At}}</small></div>
-<div class="tile"><span>Delivery records in one second</span><strong>{{.Traffic.RecordsPerSecond.Value}}</strong><small>{{time .Traffic.RecordsPerSecond.At}}</small></div>
-{{with .Intake}}<div class="tile"><span>Simultaneous incoming requests</span><strong>{{.Peak}} / {{.Limit}}</strong><small>{{time .PeakAt}} · since process start</small></div>{{end}}
+{{define "destination-performance"}}<section class="stats-section" aria-labelledby="dest-title">
+<h2 id="dest-title">Destination performance</h2>
+<p class="section-note">Up to ten destinations, ranked by retry attempts and then by average delivery delay.</p>
+{{with .Data.Destinations}}
+<div class="destination-list">
+<div class="destination-head" aria-hidden="true"><span>Destination</span><span>Retries</span><span>Avg. delay</span><span>Avg. response</span><span>Delivered</span><span>Pending</span><span>Rejected</span></div>
+<ul>{{range .}}<li>
+  <div class="destination-id">{{if .Target}}<a href="/sources/{{.SourceID}}{{if .EndpointID}}#destinations{{else}}#general{{end}}" title="{{.Target}}">{{.Name}}</a>{{else}}<strong>{{.Name}}</strong>{{end}}
+  <small>{{.Source}} · destination #{{.EndpointID}}</small></div>
+  <dl><div><dt>Retries</dt><dd{{if .ExtraAttempts}} class="metric-warn"{{end}}>{{.ExtraAttempts}}</dd></div>
+  <div><dt>Avg. delay</dt><dd>{{if .AvgDelay}}{{decimal .AvgDelay}} s{{else}}–{{end}}</dd></div>
+  <div><dt>Avg. response</dt><dd>{{if .AvgResponse}}{{decimal .AvgResponse}} ms{{else}}–{{end}}</dd></div>
+  <div><dt>Delivered</dt><dd>{{.Delivered}}</dd></div>
+  <div><dt>Pending</dt><dd>{{.Pending}}</dd></div>
+  <div><dt>Rejected</dt><dd{{if .Rejected}} class="metric-bad"{{end}}>{{.Rejected}}</dd></div></dl>
+</li>{{end}}</ul></div>
+{{else}}<p class="stats-empty">No destination deliveries in this period.</p>{{end}}</section>{{end}}
+
+{{define "performance-peaks"}}{{with .Data.Performance}}
+<section class="stats-section" aria-labelledby="peak-title">
+<h2 id="peak-title">Peak traffic</h2>
+<p class="section-note">Busiest intervals in the selected period. A webhook sent to two destinations counts as one webhook and two delivery records.</p>
+<div class="traffic-peaks">
+<div><span>Webhooks in one second</span><strong>{{.Traffic.WebhooksPerSecond.Value}}</strong><small>{{time .Traffic.WebhooksPerSecond.At}}</small></div>
+<div><span>Webhooks in one clock minute</span><strong>{{.Traffic.WebhooksPerMinute.Value}}</strong><small>{{time .Traffic.WebhooksPerMinute.At}}</small></div>
+<div><span>Delivery records in one second</span><strong>{{.Traffic.RecordsPerSecond.Value}}</strong><small>{{time .Traffic.RecordsPerSecond.At}}</small></div>
 </div>
-<p class="hint">Traffic peaks use retained queue receipts in the selected period. A webhook with two destinations counts once for intake and twice for delivery records. Simultaneous requests are measured as they acquire intake slots, including passthrough.</p>
+{{with .Intake}}<p class="intake-note">Since the relay started on {{time .StartedAt}}, peak simultaneous intake was <strong>{{.Peak}} / {{.Limit}}</strong>{{if .PeakAt}} at {{time .PeakAt}}{{end}}.</p>{{end}}
 </section>
-<section>
-<h2>Peak queue pressure</h2>
+<section class="stats-section" aria-labelledby="pressure-title">
+<h2 id="pressure-title">Peak queue pressure</h2>
 {{with .Queue}}{{if .Samples}}
-<p class="hint">{{.Samples}} samples from {{time .FirstAt}} to {{time .LastAt}}, normally {{.SampleIntervalSeconds}} seconds apart. Each row shows its own peak. Shorter spikes can fall between samples.</p>
-<div class="scroll"><table><thead><tr><th>Measurement</th><th>Peak</th><th>First observed at peak</th></tr></thead><tbody>
+<p class="section-note">{{.Samples}} samples from {{time .FirstAt}} to {{time .LastAt}}, taken every {{.SampleIntervalSeconds}} seconds. Shorter spikes can fall between samples.</p>
+<div class="report-details"><details><summary>Queue peaks <small>{{.Pending.Value}} pending at peak</small></summary>
+<div class="scroll report-table" role="region" aria-label="Queue peak measurements" tabindex="0"><table><thead><tr><th>Measurement</th><th>Peak</th><th>First observed at peak</th></tr></thead><tbody>
 <tr><td>Pending deliveries</td>{{template "peak-cells" .Pending}}</tr>
 <tr><td>Global slots in use</td>{{template "peak-cells" .ActiveSlots}}</tr>
 <tr><td>Waiting for an endpoint slot</td>{{template "peak-cells" .EndpointWait}}</tr>
@@ -21,15 +40,8 @@
 <tr><td>Scheduled for retry</td>{{template "peak-cells" .ScheduledRetry}}</tr>
 <tr><td>Held by ordering, backoff or configuration</td>{{template "peak-cells" .Held}}</tr>
 <tr><td>Age of oldest pending delivery</td><td>{{age .OldestAge.Value}}</td><td>{{time .OldestAge.At}}</td></tr>
-</tbody></table></div>
-{{else}}<p>No queue samples in this period yet.</p>{{end}}{{end}}
+</tbody></table></div></details></div>
+{{else}}<p class="stats-empty">No queue samples in this period yet.</p>{{end}}{{end}}
 </section>
-{{if not $.Viewer}}{{if .Destinations}}
-<h2>Destination performance</h2>
-<p class="hint">Up to ten destinations, ranked by retry attempts, then average delivery delay. Delivery delay includes waiting and retries. Response time measures the final successful HTTP attempt until response headers arrive.</p>
-<div class="scroll"><table><thead><tr><th>Source</th><th>Destination</th><th>Delivered</th><th>Pending</th><th>Rejected</th><th>Retry attempts</th><th>Average delivery delay (s)</th><th>Average response (ms)</th></tr></thead><tbody>
-{{range .Destinations}}<tr><td>{{.Source}}{{if .SourceID}} (#{{.SourceID}}){{end}}</td><td>{{with index $.Data.Targets .Source .EndpointID}}{{.}}{{else}}Removed destination{{end}} (#{{.EndpointID}})</td>
-<td>{{.Delivered}}</td><td>{{.Pending}}</td><td>{{.Rejected}}</td><td>{{.ExtraAttempts}}</td><td>{{decimal .AvgDelay}}</td><td>{{decimal .AvgResponse}}</td></tr>{{end}}
-</tbody></table></div>
-{{end}}{{end}}{{end}}{{end}}
+{{end}}{{end}}
 {{define "peak-cells"}}<td>{{.Value}}</td><td>{{time .At}}</td>{{end}}

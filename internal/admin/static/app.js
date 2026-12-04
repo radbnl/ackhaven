@@ -42,18 +42,34 @@ for (const chart of document.querySelectorAll(".activity-chart")) {
   const reading = chart.querySelector(".chart-reading");
   if (!columns.length) continue;
 
+  let selected = columns.findIndex(column => column.hasAttribute("data-active"));
+  const steps = chart.querySelector(".chart-steps");
   function show(column) {
-    chart.querySelector("[data-active]")?.removeAttribute("data-active");
+    columns[selected].removeAttribute("data-active");
+    columns[selected].tabIndex = -1;
     column.setAttribute("data-active", "");
+    column.tabIndex = 0;
+    selected = columns.indexOf(column);
     reading.textContent = column.getAttribute("aria-label");
+    if (steps) {
+      steps.firstElementChild.setAttribute("aria-disabled", String(selected === 0));
+      steps.lastElementChild.setAttribute("aria-disabled", String(selected === columns.length - 1));
+    }
+  }
+  if (steps) {
+    steps.hidden = false;
+    show(columns[selected]);
+    for (const step of steps.children) {
+      step.addEventListener("click", () => {
+        const next = columns[selected + Number(step.dataset.chartStep)];
+        if (next) show(next);
+      });
+    }
   }
   for (const [index, column] of columns.entries()) {
     column.addEventListener("pointerenter", () => show(column));
     column.addEventListener("click", () => show(column));
-    column.addEventListener("focus", () => {
-      for (const item of columns) item.tabIndex = item === column ? 0 : -1;
-      show(column);
-    });
+    column.addEventListener("focus", () => show(column));
     column.addEventListener("keydown", (event) => {
       const positions = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: columns.length - 1 };
       if (!Object.hasOwn(positions, event.key)) return;

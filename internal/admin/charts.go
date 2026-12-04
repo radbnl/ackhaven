@@ -40,6 +40,7 @@ func dailyBuckets(days []statLine) []chartBucket {
 
 type chartBand struct {
 	Class     string
+	X, Width  int
 	Y, Height float64
 }
 
@@ -52,16 +53,18 @@ type chartColumn struct {
 type chartKey struct{ Class, Label string }
 
 type activityChart struct {
-	Title, Period, Unit, Empty string
-	First, Middle, Last        string
-	Keys                       []chartKey
-	Columns                    []chartColumn
-	Peak                       int64
-	HasData                    bool
-	Selected                   int
+	Title, Period, Unit, UnitLabel, Empty string
+	First, Middle, Last                   string
+	Keys                                  []chartKey
+	Columns                               []chartColumn
+	Peak                                  int64
+	HasData                               bool
+	Selected                              int
 }
 
 type chartMetric int
+
+func (c activityChart) Midpoint() float64 { return float64(c.Peak) / 2 }
 
 const (
 	volumeMetric chartMetric = iota
@@ -73,12 +76,12 @@ func activityPlot(metric chartMetric, period string, buckets []chartBucket) acti
 	c := activityChart{Period: period, Empty: "No completed deliveries in this period."}
 	switch metric {
 	case volumeMetric:
-		c.Title, c.Unit, c.Empty = "Delivery volume", "records", "No delivery records in this period."
+		c.Title, c.UnitLabel, c.Empty = "Delivery volume", "Records", "No delivery records in this period."
 		c.Keys = []chartKey{{"delivered", "Delivered"}, {"pending", "Pending"}, {"rejected", "Rejected"}}
 	case delayMetric:
-		c.Title, c.Unit = "Delivery delay", "s"
+		c.Title, c.Unit, c.UnitLabel = "Delivery delay", "s", "Seconds"
 	case responseMetric:
-		c.Title, c.Unit = "Destination response time", "ms"
+		c.Title, c.Unit, c.UnitLabel = "Destination response time", "ms", "Milliseconds"
 	}
 	if metric != volumeMetric {
 		c.Keys = []chartKey{{"average", "Average"}, {"maximum", "Maximum"}}
@@ -105,18 +108,26 @@ func activityPlot(metric chartMetric, period string, buckets []chartBucket) acti
 			if metric == responseMetric {
 				avg, peak = b.DurAvg, b.DurMax
 			}
-			values = []int64{avg, peak - avg}
+			values = []int64{avg, peak}
 			col.Reading = fmt.Sprintf("%s · average %d %s · maximum %d %s", b.Label, avg, c.Unit, peak, c.Unit)
 			c.HasData, c.Selected, col.Zero = true, i, peak == 0
 		}
 		var top int64
 		for i, value := range values {
-			if value > 0 {
-				top += value
-				col.Bands = append(col.Bands, chartBand{c.Keys[i].Class, float64(top), float64(value)})
+			if value <= 0 {
+				continue
 			}
+			band := chartBand{Class: c.Keys[i].Class, Width: 10, Height: float64(value)}
+			if metric == volumeMetric {
+				top += value // stack the mutually exclusive delivery states
+			} else {
+				top = value // average and maximum share a baseline
+				band.X, band.Width = 6*i, 4
+			}
+			band.Y = float64(top)
+			col.Bands = append(col.Bands, band)
+			c.Peak = max(c.Peak, top)
 		}
-		c.Peak = max(c.Peak, top)
 		c.Columns = append(c.Columns, col)
 	}
 	// Each column has a 100-unit SVG viewport and shares the same scale.

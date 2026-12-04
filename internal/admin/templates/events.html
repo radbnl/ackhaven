@@ -1,4 +1,10 @@
 {{define "content"}}{{with .Data}}
+{{with .Totals}}<section aria-label="Event totals across all matching results" class="metric-strip">
+<div><span>Matching webhooks</span><strong>{{.Webhooks}}</strong><small>{{.Records}} matching delivery records</small></div>
+<div><span>Delivered records</span><strong>{{.Delivered}}</strong></div>
+<div><span>Pending records</span><strong{{if .Pending}} class="metric-warn"{{end}}>{{.Pending}}</strong></div>
+<div><span>Open rejected records</span><strong{{if .OpenRejections}} class="metric-bad"{{end}}>{{.OpenRejections}}</strong><small>{{.Acknowledged}} acknowledged</small></div>
+</section>{{end}}
 <form method="get" action="/events" class="filter">
 <label>Search <input type="search" name="q" value="{{.Q}}" placeholder="event ID, row number, path or error message"></label>
 <label>Source <select name="source"><option value="">all</option>{{$s := .Source}}{{range .Sources}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end}}</select></label>

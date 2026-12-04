@@ -1,44 +1,70 @@
 {{define "content"}}{{with .Data}}
-<p class="period">Period
-<a class="button{{if eq .Days 1}} on{{end}}" href="/stats?days=1">today</a>
-<a class="button{{if eq .Days 7}} on{{end}}" href="/stats?days=7">7 days</a>
-<a class="button{{if eq .Days 30}} on{{end}}" href="/stats?days=30">30 days</a></p>
-<p><small>Each destination counts as a separate delivery. The relay removes delivered and rejected events after {{.KeepDays}} days, so older deliveries are excluded.</small></p>
-{{template "performance" $}}
-{{template "chart" .Volume}}
-<div class="chart-grid">{{template "chart" .Delay}}{{template "chart" .Response}}</div>
-{{template "capacity" $}}
-<details><summary>Period totals</summary>{{with .Total}}<dl>
+<div class="stats-page">
+<header class="stats-heading">
+  <div><h1>Statistics</h1><p>{{if ne .Days 1}}{{.StartLabel}} – {{end}}{{.EndLabel}}</p></div>
+  <nav class="period-switch" aria-label="Statistics period">
+    <a href="/stats?days=1"{{if eq .Days 1}} aria-current="page"{{end}}>Today</a>
+    <a href="/stats?days=7"{{if eq .Days 7}} aria-current="page"{{end}}>7 days</a>
+    <a href="/stats?days=30"{{if eq .Days 30}} aria-current="page"{{end}}>30 days</a>
+  </nav>
+</header>
+{{if lt .KeepDays .Days}}<p class="retention-note">Finished deliveries are retained for {{.KeepDays}} days. Earlier dates in this period may be incomplete.</p>{{end}}
+
+<section class="metric-strip" aria-label="Selected period totals">{{with .Total}}
+  <div><span>Delivery records</span><strong>{{.Received}}</strong><small>Includes filtered webhooks</small></div>
+  <div><span>Delivery success</span><strong>{{.SuccessPct}}</strong><small>{{if .Finished}}{{.Delivered}} of {{.Finished}} finished records{{else}}No finished records{{end}}</small></div>
+  <div><span>Pending</span><strong{{if .Pending}} class="metric-warn"{{end}}>{{.Pending}}</strong><small>Awaiting delivery</small></div>
+  <div><span>Open rejections</span><strong{{if .Rejected}} class="metric-bad"{{end}}>{{.Rejected}}</strong><small>{{if and .Rejected (not $.Viewer)}}<a href="/events?status=rejected&amp;from={{$.Data.From}}&amp;to={{$.Data.To}}">Review rejections →</a>{{else}}Unacknowledged{{end}}</small></div>
+{{end}}</section>
+
+<div class="stats-overview">{{template "chart" .Volume}}{{template "capacity" $}}</div>
+{{if not $.Viewer}}{{template "destination-performance" $}}{{end}}
+
+<section class="stats-section" aria-labelledby="timing-title">
+  <h2 id="timing-title">Delivery timing</h2>
+  <p class="section-note">Compare time from receipt to delivery with the time a destination takes to respond.</p>
+  <div class="chart-grid">{{template "chart" .Delay}}{{template "chart" .Response}}</div>
+</section>
+{{template "performance-peaks" $}}
+
+<section class="stats-section" aria-labelledby="breakdown-title">
+<h2 id="breakdown-title">Detailed breakdowns</h2>
+<p class="section-note">Based on receipt time. Acknowledged rejections are excluded. Finished deliveries are retained for {{.KeepDays}} days.</p>
+<div class="report-details">
+<details><summary>Period totals</summary>{{with .Total}}<dl class="facts">
 <dt>Delivery records</dt><dd>{{.Received}}</dd>
 <dt>Delivered</dt><dd>{{.Delivered}}</dd>
 <dt>Rejected</dt><dd>{{.Rejected}}</dd>
 <dt>Pending</dt><dd>{{.Pending}}</dd>
 <dt>Successful</dt><dd>{{.SuccessPct}}</dd>
 <dt>Average attempts</dt><dd>{{.AvgAttempts}}</dd>
-<dt>Delivery delay</dt><dd>average {{age .AvgDelay}}, maximum {{age .DelayMax}}</dd>
-<dt>Destination response time</dt><dd>average {{.AvgDur}} ms, maximum {{.DurMax}} ms</dd>
+<dt>Delivery delay</dt><dd>{{if .Delivered}}average {{age .AvgDelay}}, maximum {{age .DelayMax}}{{else}}–{{end}}</dd>
+<dt>Destination response time</dt><dd>{{if .Delivered}}average {{.AvgDur}} ms, maximum {{.DurMax}} ms{{else}}–{{end}}</dd>
 </dl>{{end}}</details>
-<h2>Hourly traffic and delays ({{if eq .Days 1}}today{{else}}last 24 hours{{end}})</h2>
-<details><summary>How to interpret these times</summary><p> <strong>Delivery delay</strong> is the time between receipt and delivery. <strong>Response time</strong> is the time the destination takes to respond. If delivery delays rise while response times remain stable, the queue may be falling behind. Check whether the destination can handle more concurrent deliveries. Rising response times can indicate a slow destination.</p></details>
-<div class="scroll"><table>
-<tr><th>Hour</th><th class="num">Delivery records</th><th class="num">Delivered</th><th class="num">Rejected</th><th class="num">Still pending</th><th>Average delay</th><th>Maximum delay</th><th class="num">Average response time</th><th class="num">Maximum response time</th><th></th></tr>
-{{range .Hours}}<tr><td>{{time .Hour}}</td><td class="num">{{.Received}}</td><td class="num">{{.Delivered}}</td><td class="num">{{.Rejected}}</td><td class="num">{{.Pending}}</td><td>{{age .DelayAvg}}</td><td>{{age .DelayMax}}</td><td class="num">{{.DurAvg}} ms</td><td class="num">{{.DurMax}} ms</td><td>{{if .Pending}}<span class="tag pending">backlog</span>{{else if .Slow}}<span class="tag warn">delayed</span>{{else}}<span class="tag delivered">on time</span>{{end}}</td></tr>
+<details><summary>Hourly traffic and delays <small>{{if eq .Days 1}}Today{{else}}Last 24 hours{{end}}</small></summary>
+<div class="scroll report-table" role="region" aria-label="Hourly traffic and delays" tabindex="0"><table>
+<thead><tr><th>Hour</th><th>Records</th><th>Delivered</th><th>Rejected</th><th>Pending</th><th>Avg. delay</th><th>Max. delay</th><th>Avg. response</th><th>Max. response</th><th>State</th></tr></thead><tbody>
+{{range .Hours}}<tr><td>{{time .Hour}}</td><td>{{.Received}}</td><td>{{.Delivered}}</td><td>{{.Rejected}}</td><td>{{.Pending}}</td>
+{{if .Delivered}}<td>{{age .DelayAvg}}</td><td>{{age .DelayMax}}</td><td>{{.DurAvg}} ms</td><td>{{.DurMax}} ms</td>{{else}}<td>–</td><td>–</td><td>–</td><td>–</td>{{end}}
+<td>{{if .Pending}}<span class="tag pending">backlog</span>{{else if .Rejected}}<span class="tag rejected">rejections</span>{{else if .Slow}}<span class="tag warn">delayed</span>{{else if .Delivered}}<span class="tag delivered">on time</span>{{else}}–{{end}}</td></tr>
 {{else}}<tr><td colspan="10">No deliveries in these hours.</td></tr>{{end}}
-</table></div>
-<h2>By day</h2>
-<div class="scroll"><table>
-<tr><th>Day</th><th>Delivery records</th><th>Delivered</th><th>Rejected</th><th>Pending</th><th>Successful</th></tr>
+</tbody></table></div></details>
+<details><summary>By day</summary>
+<div class="scroll report-table" role="region" aria-label="Deliveries by day" tabindex="0"><table>
+<thead><tr><th>Day</th><th>Delivery records</th><th>Delivered</th><th>Rejected</th><th>Pending</th><th>Successful</th></tr></thead><tbody>
 {{range .ByDay}}<tr><td>{{.Label}}</td><td>{{.Received}}</td><td>{{.Delivered}}</td><td>{{.Rejected}}</td><td>{{.Pending}}</td><td>{{.SuccessPct}}</td></tr>{{end}}
-</table></div>
-{{if not $.Viewer}}<h2>By source</h2>
-<div class="scroll"><table>
-<tr><th>Source</th><th>Delivery records</th><th>Delivered</th><th>Rejected</th><th>Pending</th><th>Successful</th><th>Average attempts</th><th>Average delay</th><th>Maximum delay</th><th class="num">Average response time</th><th class="num">Maximum response time</th></tr>
-{{range .BySource}}<tr><td>{{.Label}}</td><td>{{.Received}}</td><td>{{.Delivered}}</td><td>{{.Rejected}}</td><td>{{.Pending}}</td><td>{{.SuccessPct}}</td><td>{{.AvgAttempts}}</td><td>{{age .AvgDelay}}</td><td>{{age .DelayMax}}</td><td class="num">{{.AvgDur}} ms</td><td class="num">{{.DurMax}} ms</td></tr>
+</tbody></table></div></details>
+{{if not $.Viewer}}<details><summary>By source</summary>
+<div class="scroll report-table" role="region" aria-label="Deliveries by source" tabindex="0"><table>
+<thead><tr><th>Source</th><th>Records</th><th>Delivered</th><th>Rejected</th><th>Pending</th><th>Successful</th><th>Avg. attempts</th><th>Avg. delay</th><th>Max. delay</th><th>Avg. response</th><th>Max. response</th></tr></thead><tbody>
+{{range .BySource}}<tr><td>{{.Label}}</td><td>{{.Received}}</td><td>{{.Delivered}}</td><td>{{.Rejected}}</td><td>{{.Pending}}</td><td>{{.SuccessPct}}</td><td>{{.AvgAttempts}}</td>{{if .Delivered}}<td>{{age .AvgDelay}}</td><td>{{age .DelayMax}}</td><td>{{.AvgDur}} ms</td><td>{{.DurMax}} ms</td>{{else}}<td>–</td><td>–</td><td>–</td><td>–</td>{{end}}</tr>
 {{else}}<tr><td colspan="11">No events in this period.</td></tr>{{end}}
-</table></div>
-{{if .Types}}<h2>By event type</h2>
-<div class="scroll"><table>
-<tr><th>Event type</th><th class="num">Delivery records</th><th class="num">Delivered</th><th class="num">Rejected</th><th class="num">Pending</th></tr>
-{{range .Types}}<tr><td>{{if .Type}}<a href="/events?type={{.Type}}">{{.Type}}</a>{{else}}(no type){{end}}</td><td class="num">{{.Received}}</td><td class="num">{{.Delivered}}</td><td class="num">{{.Rejected}}</td><td class="num">{{.Pending}}</td></tr>{{end}}
-</table></div>{{end}}{{end}}
+</tbody></table></div></details>
+{{if .Types}}<details><summary>By event type</summary>
+<div class="scroll report-table" role="region" aria-label="Deliveries by event type" tabindex="0"><table>
+<thead><tr><th>Event type</th><th>Records</th><th>Delivered</th><th>Rejected</th><th>Pending</th></tr></thead><tbody>
+{{range .Types}}<tr><td>{{if .Type}}<a href="/events?type={{.Type}}&amp;from={{$.Data.From}}&amp;to={{$.Data.To}}">{{.Type}}</a>{{else}}(no type){{end}}</td><td>{{.Received}}</td><td>{{.Delivered}}</td><td>{{.Rejected}}</td><td>{{.Pending}}</td></tr>{{end}}
+</tbody></table></div></details>{{end}}{{end}}
+</div></section>
+</div>
 {{end}}{{end}}

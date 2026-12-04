@@ -2,14 +2,14 @@
 <figure class="activity-chart">
 <figcaption><h2>{{.Title}}</h2><span>{{.Period}}</span></figcaption>
 {{if .HasData}}
-<div class="chart-legend">{{range .Keys}}<span><i class="swatch plot-{{.Class}}"></i>{{.Label}}</span>{{end}}</div>
+<div class="chart-legend">{{range .Keys}}<span><i class="swatch plot-{{.Class}}"></i>{{.Label}}</span>{{end}}<span class="chart-unit">{{.UnitLabel}}</span></div>
 <div class="chart-frame">
-  <div class="chart-scale" aria-hidden="true"><span>{{.Peak}} {{.Unit}}</span><span>0</span></div>
+  <div class="chart-scale" aria-hidden="true"><span>{{.Peak}}</span>{{if gt .Peak 1}}<span>{{.Midpoint}}</span>{{end}}<span>0</span></div>
   <div class="chart-columns" role="group" aria-label="{{.Title}} by time">
   {{range $i, $col := .Columns}}
     <button class="chart-column" type="button" aria-label="{{.Reading}}" title="{{.Reading}}"{{if eq $i $.Selected}} data-active{{else}} tabindex="-1"{{end}}>
       <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      {{range .Bands}}<rect class="plot-{{.Class}}" x="0" y="{{.Y}}" width="10" height="{{.Height}}"/>{{end}}
+      {{range .Bands}}<rect class="plot-{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}"/>{{end}}
       {{if .Zero}}<rect class="plot-average" x="0" y="99" width="10" height="1"/>{{end}}
       </svg>
     </button>
@@ -17,7 +17,11 @@
   </div>
   <div class="chart-ticks" aria-hidden="true"><span>{{.First}}</span>{{if .Middle}}<span>{{.Middle}}</span>{{end}}{{if gt (len .Columns) 1}}<span>{{.Last}}</span>{{end}}</div>
 </div>
-<p class="chart-reading">{{(index .Columns .Selected).Reading}}</p>
+<div class="chart-footer"><p class="chart-reading" aria-live="polite" aria-atomic="true">{{(index .Columns .Selected).Reading}}</p>
+{{if gt (len .Columns) 1}}<div class="chart-steps" hidden>
+  <button type="button" class="quiet" data-chart-step="-1" aria-label="Previous interval">‹</button>
+  <button type="button" class="quiet" data-chart-step="1" aria-label="Next interval">›</button>
+</div>{{end}}</div>
 {{else}}<p class="chart-empty">{{.Empty}}</p>{{end}}
 </figure>
 {{end}}

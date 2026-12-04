@@ -36,12 +36,14 @@ func (l *statLine) add(r store.StatRow) {
 
 // SuccessPct is the share of finished events that was delivered.
 func (l statLine) SuccessPct() string {
-	done := l.Delivered + l.Rejected
+	done := l.Finished()
 	if done == 0 {
 		return "–"
 	}
 	return strconv.FormatFloat(float64(l.Delivered)*100/float64(done), 'f', 1, 64) + "%"
 }
+
+func (l statLine) Finished() int64 { return l.Delivered + l.Rejected }
 
 func (l statLine) AvgAttempts() string {
 	if l.Received == 0 {
@@ -89,12 +91,22 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		hours = append(hours, hourLine{HourStat: h, Slow: h.DelayMax >= slowDelaySeconds})
 	}
 	viewer := sess.user.Role == store.RoleViewer
-	var targets map[string]map[int64]string
+	var destinations []destinationLine
 	if viewer {
 		stats.bySource = nil
 		types = nil
 	} else {
-		targets = s.eventDestinations()
+		for _, d := range stats.performance.Destinations {
+			line := destinationLine{DestinationStats: d, Name: "Removed destination"}
+			if src, ok := s.o.Sources.ByID(d.SourceID); ok {
+				if d.EndpointID == 0 {
+					line.Name, line.Target = "Primary destination", src.Target
+				} else if endpoint, ok := src.Endpoint(d.EndpointID); ok {
+					line.Name, line.Target = endpoint.Name, endpoint.Target
+				}
+			}
+			destinations = append(destinations, line)
+		}
 	}
 	period := strconv.Itoa(days) + " days · by receipt date"
 	buckets := dailyBuckets(stats.byDay)
@@ -108,13 +120,18 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		return
 	}
 	s.render(w, http.StatusOK, "stats", page{Viewer: viewer, Title: "Statistics", Nav: "stats", CSRF: sess.csrf, Data: map[string]any{
-		"Performance": stats.performance, "Targets": targets, "Days": days, "Hours": hours, "Types": types, "Total": stats.total, "ByDay": stats.byDay, "BySource": stats.bySource, "KeepDays": s.o.Cfg.KeepDays,
+		"Performance": stats.performance, "Destinations": destinations, "Days": days, "Hours": hours, "Types": types, "Total": stats.total, "ByDay": stats.byDay, "BySource": stats.bySource, "KeepDays": s.o.Cfg.KeepDays,
+		"From": stats.start.Format(time.DateOnly), "To": now.Format(time.DateOnly), "StartLabel": stats.start.Format("2 Jan 2006"), "EndLabel": now.Format("2 Jan 2006"),
 		"Capacity": capacity, "Volume": activityPlot(volumeMetric, period, buckets), "Delay": activityPlot(delayMetric, period, buckets), "Response": activityPlot(responseMetric, period, buckets),
 	}})
 }
 
-// slowDelaySeconds: from this delay between receipt and delivery an hour is
-// marked as delayed.
+type destinationLine struct {
+	store.DestinationStats
+	Name, Target string
+}
+
+// Hours with a receipt-to-delivery delay of at least this long are marked as delayed.
 const slowDelaySeconds = 30
 
 type hourLine struct {
