@@ -4,7 +4,7 @@ Use this guide to diagnose a delivery, size a queue, connect a receiver or manag
 
 ## Read the delivery status
 
-- **Events** groups deliveries by incoming webhook. Expand a row to compare destinations and open a delivery number for its details. A status or error filter selects webhooks with a matching delivery. The expanded row includes every retained delivery for the selected webhook.
+- In **Events**, click a webhook to see all its retained deliveries on one page. The arrow shows the same destinations inline. A status or error filter selects webhooks with a matching delivery. Open a delivery number to inspect that destination’s request or replay it, then use the webhook link to return to the other deliveries.
 - **Queue** shows the next attempt and latest failure. By default, 400, 401, 403, 410 and 422 are final rejections. Other non-2xx statuses, including redirects, are retried. Set the final destination URL because redirects are not followed.
 - **Sources** controls allowed methods, sender verification, aliases and destinations. In queue mode each matching destination gets its own delivery row. Choose an event type from a header or JSON field and optionally filter routes, for example `orders.*`. Unmatched events are retained as rejected rows. Replay skips filtered rows and rows whose source or destination has been removed.
 - **Ordering** is strict within a destination at concurrency 1. Raising concurrency (up to 20) trades ordering for throughput. When you return to one worker, active parallel attempts finish before serial delivery resumes. Pausing holds queued deliveries. Disable a passthrough source to stop forwarding.

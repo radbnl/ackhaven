@@ -91,8 +91,12 @@ func New(o Options) (*Server, error) {
 		failures: map[string][]time.Time{}, blocked: map[string]time.Time{},
 		pages: map[string]*template.Template{},
 	}
-	for _, name := range []string{"login", "overview", "sources", "source_form", "confirm", "events", "event", "queue", "test", "test_result", "mirror", "stats", "audit", "help", "users", "debug_result", "message"} {
-		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
+	for _, name := range []string{"login", "overview", "sources", "source_form", "confirm", "events", "event_group", "event", "queue", "test", "test_result", "mirror", "stats", "audit", "help", "users", "debug_result", "message"} {
+		files := []string{"templates/layout.html", "templates/" + name + ".html"}
+		if name == "events" || name == "event_group" {
+			files = append(files, "templates/deliveries.html")
+		}
+		t, err := template.New("").Funcs(funcs).ParseFS(assets, files...)
 		if err != nil {
 			return nil, err
 		}
@@ -127,6 +131,7 @@ func (s *Server) routes() {
 	s.auth("POST /sources/{id}/rename", s.sourceRename)
 	s.auth("POST /sources/{id}/delete", s.sourceDelete)
 	s.auth("GET /events", s.eventList)
+	s.auth("GET /events/webhook/{id}", s.eventGroupDetail)
 	s.auth("GET /events/{id}", s.eventDetail)
 	s.auth("POST /events/{id}/replay", s.eventReplay)
 	s.auth("POST /events/{id}/reject", s.eventReject)

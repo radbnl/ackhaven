@@ -429,6 +429,11 @@ func (s *Server) sourceNames(ctx context.Context) []string {
 	return out
 }
 
+type webhookView struct {
+	*store.EventGroup
+	Targets map[int64]string
+}
+
 func (s *Server) eventList(w http.ResponseWriter, r *http.Request, sess *session) {
 	q := r.URL.Query()
 	pageNo, _ := strconv.Atoi(q.Get("page"))
@@ -462,8 +467,13 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request, sess *session
 		v.Set("page", strconv.Itoa(p))
 		return "/events?" + v.Encode()
 	}
-	data := map[string]any{"Events": events, "Sources": s.sourceNames(r.Context()), "Source": f.Source, "Status": status,
-		"From": q.Get("from"), "To": q.Get("to"), "Page": pageNo, "Q": f.Search, "InBody": f.InBody, "Type": f.Type, "Targets": s.eventDestinations()}
+	targets := s.eventDestinations()
+	webhooks := make([]webhookView, len(events))
+	for i := range events {
+		webhooks[i] = webhookView{&events[i], targets[events[i].First.Source]}
+	}
+	data := map[string]any{"Events": webhooks, "Sources": s.sourceNames(r.Context()), "Source": f.Source, "Status": status,
+		"From": q.Get("from"), "To": q.Get("to"), "Page": pageNo, "Q": f.Search, "InBody": f.InBody, "Type": f.Type}
 	if pageNo > 1 {
 		data["Prev"] = link(pageNo - 1)
 	}
@@ -471,6 +481,20 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request, sess *session
 		data["Next"] = link(pageNo + 1)
 	}
 	s.render(w, http.StatusOK, "events", page{Title: "Events", Nav: "events", CSRF: sess.csrf, Data: data})
+}
+
+func (s *Server) eventGroupDetail(w http.ResponseWriter, r *http.Request, sess *session) {
+	group, err := s.o.Store.EventGroup(r.Context(), pathID(r))
+	if errors.Is(err, store.ErrNotFound) {
+		s.message(w, sess, http.StatusNotFound, "This webhook no longer exists.")
+		return
+	}
+	if err != nil {
+		s.fail(w, sess, err)
+		return
+	}
+	data := webhookView{group, s.eventDestinations()[group.First.Source]}
+	s.render(w, http.StatusOK, "event_group", page{Title: fmt.Sprintf("Webhook #%d", group.ID), Nav: "events", CSRF: sess.csrf, Data: data})
 }
 
 type headerRow struct{ Name, Value string }
@@ -540,7 +564,11 @@ func (s *Server) showEvent(w http.ResponseWriter, r *http.Request, sess *session
 	for k, v := range extra {
 		data[k] = v
 	}
-	s.render(w, status, "event", page{Title: fmt.Sprintf("Event %d", ev.ID), Nav: "events", CSRF: sess.csrf, Flash: flash(r), Error: errMsg, Data: data})
+	title := fmt.Sprintf("Delivery #%d", ev.ID)
+	if ev.Filtered() {
+		title = fmt.Sprintf("Filtered event #%d", ev.ID)
+	}
+	s.render(w, status, "event", page{Title: title, Nav: "events", CSRF: sess.csrf, Flash: flash(r), Error: errMsg, Data: data})
 }
 
 func replayDestination(src *source.Source, ev *store.Event) string {

@@ -1,0 +1,17 @@
+{{define "delivery-progress"}}
+{{if .First.Filtered}}<span class="tag filtered">No matching destination</span>{{else}}
+<strong>{{.Delivered}} of {{len .Deliveries}} delivered</strong>
+{{if .Pending}}<span class="tag pending">{{.Pending}} pending</span>{{end}}
+{{if .Rejected}}<span class="tag rejected">{{.Rejected}} rejected</span>{{end}}
+{{end}}{{end}}
+
+{{define "delivery-table"}}
+{{if .First.Filtered}}<p><a href="/events/{{.First.ID}}">View filtered event #{{.First.ID}}</a></p>{{else}}
+<div class="scroll"><table>
+<thead><tr><th>Destination</th><th>Status</th><th class="num">Attempts</th><th>Last error</th><th>Delivery</th></tr></thead>
+<tbody>{{range .Deliveries}}<tr>
+<td>{{$target := index $.Targets .EndpointID}}{{if $target}}{{$target}}{{else if .EndpointID}}Removed destination #{{.EndpointID}}{{else}}Primary destination (source removed){{end}}</td>
+<td><span class="tag {{.Status}}">{{.Status}}</span></td><td class="num">{{.Attempts}}</td><td>{{or .LastError "—"}}</td>
+<td><a href="/events/{{.ID}}" aria-label="Open delivery #{{.ID}}">#{{.ID}}</a></td>
+</tr>{{end}}</tbody></table></div>
+{{end}}{{end}}

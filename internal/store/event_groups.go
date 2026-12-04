@@ -42,37 +42,54 @@ type EventGroup struct {
 	Pending    int
 }
 
+const receiptKey = "COALESCE(receipt_id, id)"
+
 // ListEventGroups pages matching receipts, then loads all of their deliveries
 // in the same SQLite snapshot, including siblings outside the status filter.
 func (s *Store) ListEventGroups(ctx context.Context, f EventFilter) ([]EventGroup, error) {
 	where, args := f.conditions()
-	const receipt = "COALESCE(receipt_id, id)"
-	rows, err := s.r.QueryContext(ctx, `SELECT `+receipt+`, id, coalesce(source,''), coalesce(event_id,''),
+	selection := receiptKey + ` IN (
+		SELECT DISTINCT ` + receiptKey + ` FROM events WHERE ` + where + `
+		ORDER BY ` + receiptKey + ` DESC LIMIT ? OFFSET ?
+	)`
+	return s.queryEventGroups(ctx, selection, append(args, f.Limit, f.Offset)...)
+}
+
+// EventGroup returns the webhook as long as any of its deliveries is retained.
+func (s *Store) EventGroup(ctx context.Context, id int64) (*EventGroup, error) {
+	groups, err := s.queryEventGroups(ctx, receiptKey+" = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	if len(groups) == 0 {
+		return nil, ErrNotFound
+	}
+	return &groups[0], nil
+}
+
+func (s *Store) queryEventGroups(ctx context.Context, selection string, args ...any) ([]EventGroup, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT `+receiptKey+`, id, coalesce(source,''), coalesce(event_id,''),
 		coalesce(received_at,0), coalesce(event_type,''), coalesce(method,'POST'), coalesce(path,''),
 		coalesce(endpoint_id,0), coalesce(status,'pending'), coalesce(attempts,0), coalesce(last_error,'')
-		FROM events WHERE `+receipt+` IN (
-			SELECT DISTINCT `+receipt+` FROM events WHERE `+where+`
-			ORDER BY `+receipt+` DESC LIMIT ? OFFSET ?
-		) ORDER BY `+receipt+` DESC, id ASC`, append(args, f.Limit, f.Offset)...)
+		FROM events WHERE `+selection+` ORDER BY `+receiptKey+` DESC, id ASC`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var groups []EventGroup
 	for rows.Next() {
-		var id int64
 		var ev Event
-		if err := rows.Scan(&id, &ev.ID, &ev.Source, &ev.EventID, &ev.ReceivedAt, &ev.EventType, &ev.Method, &ev.Path,
+		if err := rows.Scan(&ev.ReceiptID, &ev.ID, &ev.Source, &ev.EventID, &ev.ReceivedAt, &ev.EventType, &ev.Method, &ev.Path,
 			&ev.EndpointID, &ev.Status, &ev.Attempts, &ev.LastError); err != nil {
 			return nil, err
 		}
 		ev.normalizeRequest()
-		if len(groups) == 0 || groups[len(groups)-1].ID != id {
+		if len(groups) == 0 || groups[len(groups)-1].ID != ev.ReceiptID {
 			senderID := ev.EventID
 			if ev.EndpointID > 0 {
 				senderID = strings.TrimSuffix(senderID, "#e"+strconv.FormatInt(ev.EndpointID, 10))
 			}
-			groups = append(groups, EventGroup{ID: id, SenderID: senderID, First: &ev})
+			groups = append(groups, EventGroup{ID: ev.ReceiptID, SenderID: senderID, First: &ev})
 		}
 		g := &groups[len(groups)-1]
 		g.Deliveries = append(g.Deliveries, &ev)

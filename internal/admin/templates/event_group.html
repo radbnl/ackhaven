@@ -1,0 +1,13 @@
+{{define "content"}}{{with .Data}}
+<p><a href="/events">← All events</a></p>
+<dl>
+<dt>Source</dt><dd><a href="/events?source={{.First.Source}}">{{.First.Source}}</a></dd>
+{{if .SenderID}}<dt>Sender event ID</dt><dd><code>{{.SenderID}}</code></dd>{{end}}
+{{if .First.EventType}}<dt>Event type</dt><dd><a href="/events?type={{.First.EventType}}">{{.First.EventType}}</a></dd>{{end}}
+<dt>Received</dt><dd>{{time .First.ReceivedAt}}</dd>
+<dt>Request</dt><dd>{{.First.Method}} {{or .First.Path "/"}}</dd>
+</dl>
+<h2>Deliveries</h2>
+<p>{{template "delivery-progress" .}}</p>
+{{template "delivery-table" .}}
+{{end}}{{end}}

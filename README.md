@@ -94,7 +94,7 @@ For a sender that cannot authenticate, open **Sources → Manage → Sender veri
 
 **Routing and ordering.** A queue source can read its event type from a JSON field such as `event` or a header such as `header:X-Event-Type`. JSON type extraction reads bodies up to 2 MiB. For larger bodies, use a header to route by type. Each destination has its own filter and queue. An empty filter matches every type. If no filter matches, Ackhaven acknowledges the event and keeps a rejected row. At the default concurrency of one, a delivery waiting for a retry holds later events for that destination. A final rejection releases the queue. Raising concurrency allows out-of-order delivery.
 
-**Events** shows one expandable row per incoming queue webhook. Expand a row to see the status, attempt count and last error for each retained delivery. Searching or filtering for one delivery also shows its siblings. Open a delivery by its row number to inspect or replay it individually.
+**Events** shows one row per incoming queue webhook. Click a webhook to open its detail page, or use the arrow to expand it in the list. Both show each destination’s delivery status, attempt count and last error, even when only one delivery matches your search. Open a delivery number to inspect the request or replay it to that destination.
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/images/destination-queues-mobile.svg">

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -59,5 +60,16 @@ func TestExistingWebhookGroupsAndPagination(t *testing.T) {
 	g = page(EventFilter{Status: StatusRejected}, 6, "order", 1)
 	if g.Rejected != 1 {
 		t.Fatalf("expected a retained rejected delivery: %+v", g)
+	}
+	detail, err := st.EventGroup(ctx, 6)
+	if err != nil || detail.SenderID != "order" || len(detail.Deliveries) != 1 || detail.First.ID != 7 {
+		t.Fatalf("webhook detail after retention: %+v, %v", detail, err)
+	}
+	delivery, err := st.Event(ctx, 7, 0)
+	if err != nil || delivery.ReceiptID != detail.ID {
+		t.Fatalf("retained delivery's webhook: %+v, %v", delivery, err)
+	}
+	if _, err := st.EventGroup(ctx, 7); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a sibling delivery ID should not identify a separate webhook: %v", err)
 	}
 }

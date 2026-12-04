@@ -1,4 +1,4 @@
-{{define "content"}}{{with .Data}}{{$targets := .Targets}}
+{{define "content"}}{{with .Data}}
 <form method="get" action="/events" class="filter">
 <label>Search <input type="search" name="q" value="{{.Q}}" placeholder="event ID, row number, path or error message"></label>
 <label>Source <select name="source"><option value="">all</option>{{$s := .Source}}{{range .Sources}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end}}</select></label>
@@ -12,28 +12,18 @@
 </form>
 <div class="event-list">
 {{range .Events}}
-<details class="event-group">
-<summary>
+<article class="event-row">
+<a class="event-link" href="/events/webhook/{{.ID}}">
   <span class="event-title"><strong>{{.First.Source}}</strong><span>{{if .First.EventType}}{{.First.EventType}}{{else}}{{.First.Method}} {{or .First.Path "/"}}{{end}}</span></span>
   <span class="event-meta"><span>{{time .First.ReceivedAt}}</span><span class="event-id">{{or .SenderID (printf "#%d" .ID)}}</span></span>
-  <span class="event-progress">
-    {{if .First.Filtered}}<span class="tag filtered">No matching destination</span>{{else}}
-    <strong>{{.Delivered}} of {{len .Deliveries}} delivered</strong>
-    {{if .Pending}}<span class="tag pending">{{.Pending}} pending</span>{{end}}
-    {{if .Rejected}}<span class="tag rejected">{{.Rejected}} rejected</span>{{end}}
-    {{end}}
-  </span>
-</summary>
+  <span class="event-progress">{{template "delivery-progress" .}}</span>
+</a>
+<details class="event-group">
+<summary aria-label="Deliveries for webhook #{{.ID}}" title="Deliveries for webhook #{{.ID}}"></summary>
 <div class="event-info"><a href="/events?source={{.First.Source}}">{{.First.Source}}</a>{{if .First.EventType}} · <a href="/events?type={{.First.EventType}}">{{.First.EventType}}</a>{{end}} · {{.First.Method}} {{or .First.Path "/"}}</div>
-{{if .First.Filtered}}<a href="/events/{{.First.ID}}">View filtered event #{{.First.ID}}</a>{{else}}
-<div class="scroll"><table>
-<thead><tr><th>Destination</th><th>Status</th><th class="num">Attempts</th><th>Last error</th><th>Delivery</th></tr></thead>
-<tbody>{{range .Deliveries}}<tr>
-<td>{{$target := index $targets .Source .EndpointID}}{{if $target}}{{$target}}{{else if .EndpointID}}Removed destination #{{.EndpointID}}{{else}}Primary destination (source removed){{end}}</td>
-<td><span class="tag {{.Status}}">{{.Status}}</span></td><td class="num">{{.Attempts}}</td><td>{{or .LastError "—"}}</td>
-<td><a href="/events/{{.ID}}">#{{.ID}}</a></td>
-</tr>{{end}}</tbody></table></div>{{end}}
+{{template "delivery-table" .}}
 </details>
+</article>
 {{else}}<p>No matching events.</p>{{end}}
 </div>
 <p>Page {{.Page}} {{if .Prev}}<a href="{{.Prev}}">Previous</a>{{end}} {{if .Next}}<a href="{{.Next}}">Next</a>{{end}}</p>

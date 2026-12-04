@@ -24,6 +24,7 @@ const HeaderSingleAttempt = "x-relay-test"
 // Event is one stored webhook. Times are Unix seconds; 0 means "not set".
 type Event struct {
 	ID            int64
+	ReceiptID     int64 // shared by all retained deliveries of one incoming webhook
 	Source        string
 	EventID       string
 	ReceivedAt    int64
@@ -61,7 +62,7 @@ const (
 const eventCols = `id, COALESCE(source, ''), COALESCE(event_id, ''), COALESCE(received_at, 0), COALESCE(method, ''),
 	COALESCE(path, ''), COALESCE(query, ''), COALESCE(headers, ''), COALESCE(status, 'pending'), COALESCE(attempts, 0),
 	COALESCE(next_attempt_at, 0), COALESCE(delivered_at, 0), COALESCE(last_error, ''),
-	COALESCE(length(CAST(body AS BLOB)), 0), COALESCE(event_type, ''), COALESCE(endpoint_id, 0)`
+	COALESCE(length(CAST(body AS BLOB)), 0), COALESCE(event_type, ''), COALESCE(endpoint_id, 0), ` + receiptKey
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -69,7 +70,7 @@ func scanEvent(row scanner, extra ...any) (*Event, error) {
 	var ev Event
 	var headers string
 	dest := []any{&ev.ID, &ev.Source, &ev.EventID, &ev.ReceivedAt, &ev.Method, &ev.Path, &ev.Query, &headers,
-		&ev.Status, &ev.Attempts, &ev.NextAttemptAt, &ev.DeliveredAt, &ev.LastError, &ev.BodySize, &ev.EventType, &ev.EndpointID}
+		&ev.Status, &ev.Attempts, &ev.NextAttemptAt, &ev.DeliveredAt, &ev.LastError, &ev.BodySize, &ev.EventType, &ev.EndpointID, &ev.ReceiptID}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return nil, err
 	}

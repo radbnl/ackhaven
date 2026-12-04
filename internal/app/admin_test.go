@@ -135,7 +135,7 @@ func TestAdmin18_ListenersAreSeparate(t *testing.T) {
 	p := newPortal(t)
 	h := start(t, withAdmin())
 	h.addSource(source.Input{Name: "shop", Target: p.URL()})
-	for _, path := range append([]string{"/login", "/static/app.css", "/favicon.ico", "/sources/1", "/events/1", "/logout"}, admin.PagePaths[1:]...) {
+	for _, path := range append([]string{"/login", "/static/app.css", "/favicon.ico", "/sources/1", "/events/1", "/events/webhook/1", "/logout"}, admin.PagePaths[1:]...) {
 		if resp, _ := h.send("GET", path, nil, nil); resp.StatusCode != 404 {
 			t.Errorf("public listener: GET %s returned %d, expected 404", path, resp.StatusCode)
 		}
@@ -164,7 +164,7 @@ func TestAdmin19_LoginRequiredAndCSRF(t *testing.T) {
 	ev := h.post("/in/shop", nil, []byte("x"))
 	row := h.waitStatus("shop", ev.EventID, store.StatusDelivered)
 
-	pages := append([]string{fmt.Sprintf("/sources/%d", src.ID), fmt.Sprintf("/events/%d", row.ID)}, admin.PagePaths...)
+	pages := append([]string{fmt.Sprintf("/sources/%d", src.ID), fmt.Sprintf("/events/%d", row.ID), fmt.Sprintf("/events/webhook/%d", row.ReceiptID)}, admin.PagePaths...)
 	anon := h.admin()
 	_, loginPage := anon.get("/login")
 	requirePageText(t, loginPage, `rel="icon" href="/favicon.ico"`)

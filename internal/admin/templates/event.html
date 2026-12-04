@@ -1,5 +1,5 @@
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$ev := .Event}}{{$filtered := $ev.Filtered}}
-<p><a href="/events?source={{$ev.Source}}">← All events from {{$ev.Source}}</a></p>
+<p><a href="/events/webhook/{{$ev.ReceiptID}}">← Webhook #{{$ev.ReceiptID}}</a> · <a href="/events?source={{$ev.Source}}">All events from {{$ev.Source}}</a></p>
 <section class="card">
 <div class="cardhead">
 <h2><span class="method">{{$ev.Method}}</span> {{if $ev.Path}}{{$ev.Path}}{{else}}/{{end}}</h2>

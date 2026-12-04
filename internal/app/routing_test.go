@@ -94,12 +94,27 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 	if mainRow == nil || bookRow == nil || mainRow.Status != store.StatusDelivered || bookRow.Status != store.StatusPending || mainRow.EventType != "receipts.completed" {
 		t.Fatalf("rows by destination: primary %+v, accounting %+v", mainRow, bookRow)
 	}
-	h.waitStatus(src.Name, fmt.Sprintf("%s#e%d", r1.EventID, src.Endpoints[1].ID), store.StatusDelivered)
+	archiveRow := h.waitStatus(src.Name, fmt.Sprintf("%s#e%d", r1.EventID, src.Endpoints[1].ID), store.StatusDelivered)
+	webhookPath := fmt.Sprintf("/events/webhook/%d", mainRow.ID)
 	_, page := a.get("/events?status=pending&q=" + url.QueryEscape(bookRow.EventID))
 	requirePageText(t, page, "2 of 3 delivered", "1 pending", "Primary destination", "boekhouding", "archief",
-		fmt.Sprintf(`href="/events/%d"`, bookRow.ID), fmt.Sprintf(`href="/events/%d"`, mainRow.ID))
+		`href="`+webhookPath+`"`, fmt.Sprintf(`href="/events/%d"`, bookRow.ID), fmt.Sprintf(`href="/events/%d"`, mainRow.ID))
 	if strings.Count(page, `<details class="event-group">`) != 1 {
 		t.Fatal("filtering for one waiting delivery should show one expandable webhook")
+	}
+	resp, page := a.get(webhookPath)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("webhook detail returned %d", resp.StatusCode)
+	}
+	requirePageText(t, page, r1.EventID, "2 of 3 delivered", "1 pending", "Primary destination", "boekhouding", "archief",
+		fmt.Sprintf(`href="/events/%d"`, mainRow.ID), fmt.Sprintf(`href="/events/%d"`, bookRow.ID), fmt.Sprintf(`href="/events/%d"`, archiveRow.ID))
+	if strings.Contains(page, "orders.created") || strings.Contains(page, "/replay") {
+		t.Fatal("webhook detail should contain only this webhook and actions should belong to individual deliveries")
+	}
+	_, page = a.get(fmt.Sprintf("/events/%d", bookRow.ID))
+	requirePageText(t, page, `href="`+webhookPath+`"`, fmt.Sprintf(`action="/events/%d/replay"`, bookRow.ID))
+	if resp, _ := a.get("/events/webhook/0"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown webhook returned %d", resp.StatusCode)
 	}
 
 	books.SetDown(false)
@@ -120,6 +135,11 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 	requirePageText(t, page, "No matching destination", fmt.Sprintf(`href="/events/%d"`, ev.ID))
 	if strings.Contains(page, "0 of 1 delivered") {
 		t.Fatal("a filtered webhook should show no destination")
+	}
+	_, page = a.get(fmt.Sprintf("/events/webhook/%d", ev.ID))
+	requirePageText(t, page, skipped.EventID, "No matching destination", fmt.Sprintf(`href="/events/%d"`, ev.ID))
+	if strings.Contains(page, "0 of 1 delivered") {
+		t.Fatal("filtered webhook detail should not count the retained request as a delivery")
 	}
 	never(t, "filtered event reached a destination", func() bool { return main.Count() > 2 || books.Count() > 2 || all.Count() > 5 })
 
