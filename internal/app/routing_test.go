@@ -28,13 +28,13 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 	h := start(t, withAdmin())
 	a := h.loggedIn()
 
-	form := sourceForm("picqer", main.URL()+"/hoofd")
+	form := sourceForm("warehouse", main.URL()+"/hoofd")
 	form.Set("event_field", "event")
 	form.Set("event_filter", "receipts.*")
 	if resp, _ := a.post("/sources", form); resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("creating source returned %d", resp.StatusCode)
 	}
-	src := h.sourceByPrefix("picqer-")
+	src := h.sourceByPrefix("warehouse-")
 	base := fmt.Sprintf("/sources/%d", src.ID)
 	add := func(path string, v url.Values) {
 		t.Helper()
@@ -45,7 +45,7 @@ func TestRouting_TypesTargetsAndAliases(t *testing.T) {
 	}
 	add("/endpoints", url.Values{"endpoint_name": {"boekhouding"}, "endpoint_target": {books.URL() + "/boek"}, "endpoint_filter": {"orders.*, receipts.completed"}})
 	add("/endpoints", url.Values{"endpoint_name": {"archief"}, "endpoint_target": {all.URL() + "/alles"}})
-	add("/aliases", url.Values{"alias": {"picqer-test"}})
+	add("/aliases", url.Values{"alias": {"warehouse-test"}})
 
 	src, _ = h.app.Sources().ByID(src.ID)
 	if len(src.Endpoints) != 2 || len(src.Aliases) != 1 {

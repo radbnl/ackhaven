@@ -18,9 +18,9 @@
 
 <fieldset id="general"><legend>General</legend>
 <div class="grid">
-{{if .IsNew}}<label>Short name <input name="short_name" value="{{.ShortName}}" maxlength="46" required placeholder="e.g. picqer">
+{{if .IsNew}}<label>Short name <input name="short_name" value="{{.ShortName}}" maxlength="46" required placeholder="e.g. warehouse">
 <small>Use lowercase letters, digits, hyphens or underscores. A random suffix is added to the URL.</small>{{with index $e "short_name"}}<em>{{.}}</em>{{end}}{{with index $e "name"}}<em>{{.}}</em>{{end}}</label>{{end}}
-<label>Destination URL <input name="target" type="url" value="{{.In.Target}}" required placeholder="https://app.example.org/webhooks/picqer">
+<label>Destination URL <input name="target" type="url" value="{{.In.Target}}" required placeholder="https://app.example.org/webhooks/warehouse">
 <small>Enter the final destination URL. The relay does not follow redirects.</small>{{with index $e "target"}}<em>{{.}}</em>{{end}}</label>
 <label>Mode <select name="mode"><option value="queue"{{if eq .In.Mode "queue"}} selected{{end}}>Queue — store, acknowledge, then deliver</option><option value="passthrough"{{if eq .In.Mode "passthrough"}} selected{{end}}>Passthrough — forward immediately and return the destination’s response</option></select>
 <small>Queue mode stores incoming webhooks for later delivery. Passthrough mode does not store them.</small>{{with index $e "mode"}}<em>{{.}}</em>{{end}}</label>
@@ -58,7 +58,7 @@
 <option value="token"{{if eq .In.VerifyType "token"}} selected{{end}}>Token — fixed header value</option>
 <option value="none"{{if eq .In.VerifyType "none"}} selected{{end}}>Allow unsigned webhooks</option>
 </select>{{with index $e "verify_type"}}<em>{{.}}</em>{{end}}</label>
-<label>Header <input name="verify_header" value="{{.In.VerifyHeader}}" placeholder="e.g. X-Picqer-Signature">{{with index $e "verify_header"}}<em>{{.}}</em>{{end}}</label>
+<label>Header <input name="verify_header" value="{{.In.VerifyHeader}}" placeholder="e.g. X-Webhook-Signature">{{with index $e "verify_header"}}<em>{{.}}</em>{{end}}</label>
 <label>Encoding (HMAC only) <select name="verify_encoding"><option value=""></option><option value="base64"{{if eq .In.VerifyEncoding "base64"}} selected{{end}}>base64</option><option value="hex"{{if eq .In.VerifyEncoding "hex"}} selected{{end}}>hex</option></select>{{with index $e "verify_encoding"}}<em>{{.}}</em>{{end}}</label>
 <label>Prefix <input name="verify_prefix" value="{{.In.VerifyPrefix}}" placeholder="e.g. sha256=">
 <small>Text preceding the value in the header. Usually blank.</small>{{with index $e "verify_prefix"}}<em>{{.}}</em>{{end}}</label>
@@ -82,7 +82,7 @@
 {{if .MirrorActive}}<p class="flash">Mirroring is active.</p>{{end}}
 <p><small>Temporarily send copies to a second destination. Leave blank to disable mirroring.</small></p>
 <div class="grid">
-<label>Mirror destination URL <input name="mirror_target" type="url" value="{{.In.MirrorTarget}}" placeholder="https://app-dev.example.org/webhooks/picqer">{{with index $e "mirror_target"}}<em>{{.}}</em>{{end}}</label>
+<label>Mirror destination URL <input name="mirror_target" type="url" value="{{.In.MirrorTarget}}" placeholder="https://app-dev.example.org/webhooks/warehouse">{{with index $e "mirror_target"}}<em>{{.}}</em>{{end}}</label>
 <label>End date and time <input name="mirror_until" type="datetime-local" value="{{.In.MirrorUntil}}">
 <small>Choose a time within the next 30 days. Mirroring stops automatically.</small>{{with index $e "mirror_until"}}<em>{{.}}</em>{{end}}</label>
 <label>Timeout in seconds <input name="mirror_timeout" value="{{.In.MirrorTimeout}}" inputmode="numeric">{{with index $e "mirror_timeout"}}<em>{{.}}</em>{{end}}</label>
@@ -122,7 +122,7 @@
 <form method="post" action="/sources/{{$id}}/aliases/{{.ID}}/delete" class="inlineform" data-confirm="Revoke this URL? It will immediately return HTTP 404."><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Revoke</button></form></div>{{else}}<p><small>No additional URLs configured.</small></p>{{end}}
 <form method="post" action="/sources/{{$id}}/aliases" class="filter">
 <input type="hidden" name="csrf" value="{{$csrf}}">
-<label>Short name <input name="alias" maxlength="46" placeholder="e.g. picqer-test" required>{{with index $se "alias"}}<em>{{.}}</em>{{end}}</label>
+<label>Short name <input name="alias" maxlength="46" placeholder="e.g. warehouse-test" required>{{with index $se "alias"}}<em>{{.}}</em>{{end}}</label>
 <button class="quiet">Add webhook URL</button>
 </form>
 </section>
