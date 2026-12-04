@@ -94,7 +94,7 @@ func (s *Server) queueCapacity(ctx context.Context, now int64, sourceFilter stri
 	return c, nil
 }
 
-func (c *queueCapacity) Reason(ev *store.Event) string {
+func (c *queueCapacity) Reason(ev store.PendingDelivery) string {
 	if state := c.assignments[ev.ID]; state != "" {
 		return state
 	}

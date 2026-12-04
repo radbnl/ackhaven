@@ -71,12 +71,12 @@ func TestViewerLoginPermissionsAndRevocation(t *testing.T) {
 		s.ServeHTTP(w, r)
 		return w
 	}
-	for _, path := range []string{"/", "/stats"} {
+	for _, path := range []string{"/", "/stats", "/?live=capacity"} {
 		if w := request("GET", path); w.Code != 200 || strings.Contains(w.Body.String(), secretSlug) {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}
 	}
-	for _, x := range []struct{ path, method string }{{"/users", "GET"}, {"/sources", "GET"}, {"/events", "GET"}, {"/queue/retry", "POST"}, {"/users", "POST"}} {
+	for _, x := range []struct{ path, method string }{{"/users", "GET"}, {"/sources", "GET"}, {"/events", "GET"}, {"/queue?live=queue", "GET"}, {"/events/1/acknowledge", "POST"}, {"/queue/remove", "POST"}, {"/queue/retry", "POST"}, {"/users", "POST"}} {
 		if w := request(x.method, x.path); w.Code != http.StatusForbidden {
 			t.Errorf("%s %s: %d", x.method, x.path, w.Code)
 		}

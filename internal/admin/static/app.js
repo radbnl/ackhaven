@@ -62,3 +62,101 @@ for (const chart of document.querySelectorAll(".activity-chart")) {
     });
   }
 }
+
+const live = document.getElementById("queue-live");
+if (live) {
+  const url = new URL(live.dataset.liveUrl, location.origin);
+  if (live.dataset.source) url.searchParams.set("source", live.dataset.source);
+  const status = document.getElementById("live-status");
+  let request;
+  live.closest("label").hidden = false;
+
+  function boxes() {
+    return Array.from(document.querySelectorAll('input[form="remove-selected"]'));
+  }
+
+  function syncSelection() {
+    const all = document.getElementById("select-displayed");
+    if (!all) return;
+    const items = boxes();
+    const count = items.filter(item => item.checked).length;
+    all.hidden = false;
+    all.checked = count === items.length;
+    all.indeterminate = count > 0 && count < items.length;
+    const remove = document.getElementById("remove-selection");
+    remove.disabled = count === 0;
+    remove.textContent = count ? `Remove selected (${count})` : "Remove selected";
+  }
+  syncSelection();
+  document.addEventListener("change", (event) => {
+    if (event.target.id === "select-displayed") {
+      for (const box of boxes()) box.checked = event.target.checked;
+    } else if (event.target.form?.id !== "remove-selected") {
+      return;
+    }
+    syncSelection();
+  });
+
+  function updateSections(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const parts = Array.from(document.querySelectorAll("[data-live-part]"));
+    if (!parts.every(part => doc.getElementById(part.id)?.hasAttribute("data-live-part"))) {
+      throw new Error("Missing queue snapshot");
+    }
+    const selected = new Set(boxes().filter(item => item.checked).map(item => item.value));
+    const focus = document.activeElement;
+    for (const part of parts) {
+      // Keep the filter usable while its menu is open or a choice is unapplied.
+      if (part.id === "queue-toolbar" && (part.contains(focus) ||
+          part.querySelector("select").value !== live.dataset.source)) continue;
+      const next = doc.getElementById(part.id);
+      if (part.isEqualNode(next)) continue;
+      const scroll = Array.from(part.querySelectorAll(".scroll"), table => table.scrollLeft);
+      part.replaceWith(next);
+      next.querySelectorAll(".scroll").forEach((table, i) => { table.scrollLeft = scroll[i] || 0; });
+    }
+    for (const box of boxes()) box.checked = selected.has(box.value);
+    syncSelection();
+    if (!focus.isConnected && focus.id) {
+      (document.getElementById(focus.id) || document.getElementById("pending-deliveries"))?.focus({preventScroll: true});
+    }
+  }
+
+  async function refresh() {
+    if (!live.checked || document.hidden || request) return;
+    request = new AbortController();
+    const timeout = setTimeout(() => request?.abort(), 15000);
+    try {
+      const response = await fetch(url, {cache: "no-store", credentials: "same-origin", signal: request.signal});
+      if (response.redirected || response.status === 403) {
+        live.checked = false;
+        status.textContent = "Live updates stopped. Refresh the page to check your sign-in.";
+        return;
+      }
+      if (!response.ok) throw new Error("Queue unavailable");
+      const html = await response.text();
+      if (live.checked && !document.hidden && !request.signal.aborted) {
+        updateSections(html);
+        status.textContent = "";
+      }
+    } catch {
+      if (live.checked && !document.hidden) status.textContent = "Update failed. Retrying…";
+    } finally {
+      clearTimeout(timeout);
+      request = null;
+    }
+  }
+
+  live.addEventListener("change", () => {
+    if (live.checked) refresh();
+    else {
+      request?.abort();
+      status.textContent = "Live updates paused.";
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) request?.abort();
+    else refresh();
+  });
+  setInterval(refresh, 5000);
+}

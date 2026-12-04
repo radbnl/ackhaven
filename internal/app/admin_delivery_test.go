@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -263,4 +264,67 @@ func TestAdminReplayShowsDestinationAndSkipsRemovedEndpoint(t *testing.T) {
 	if archive.Count() != 1 || primary.Count() != 2 {
 		t.Fatalf("unexpected request counts after bulk replay: archive=%d, primary=%d", archive.Count(), primary.Count())
 	}
+}
+
+func TestLiveQueueAndBulkRemovalKeepSelectionsScoped(t *testing.T) {
+	h := start(t, withAdmin())
+	receiver := newPortal(t)
+	seed := func(name string, count int) []string {
+		src := h.addSource(source.Input{Name: name, Target: receiver.URL()})
+		if err := h.app.Sources().SetPaused(context.Background(), src.ID, true, source.Actor{}); err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for i := 0; i < count; i++ {
+			ack := h.post("/in/"+name, nil, nil)
+			ids = append(ids, fmt.Sprint(h.event(name, ack.EventID).ID))
+		}
+		return ids
+	}
+	rows := seed("orders", 4)
+	other := seed("archive", 1)[0]
+	a := h.loggedIn()
+	_, page := a.get("/queue?source=orders&live=queue")
+	requirePageText(t, page, `id="queue-capacity-values"`, `id="select-`+rows[0]+`"`, "Retry 4 pending deliveries for orders")
+	if strings.Contains(page, "<!doctype") || strings.Contains(page, `id="select-`+other+`"`) {
+		t.Fatal("queue fragment leaked another row or included layout")
+	}
+	_, page = a.get("/?live=capacity")
+	requirePageText(t, page, "Held by queue</dt><dd>5")
+	if strings.Contains(page, "orders") || strings.Contains(page, "archive") || strings.Contains(page, "<!doctype") {
+		t.Fatal("aggregate fragment included source details or layout")
+	}
+	form := url.Values{"source": {"orders"}, "delivery": {rows[0], rows[0], rows[1], rows[2], other}}
+	resp, page := a.post("/queue/remove", form)
+	if resp.StatusCode != 200 {
+		t.Fatal(resp.StatusCode)
+	}
+	requirePageText(t, page, "4 selected deliveries", `name="delivery" value="`+rows[2]+`"`)
+	if h.auditActions()["event rejected"] != 0 {
+		t.Fatal("preview mutated queue")
+	}
+	if _, err := h.app.Store().RejectPending(context.Background(), mustRowID(t, rows[2]), "already removed", store.Audit{}); err != nil {
+		t.Fatal(err)
+	}
+	form.Set("confirm", "1")
+	for _, result := range []string{"2", "0"} {
+		resp, _ = a.post("/queue/remove", form)
+		if loc := resp.Header.Get("Location"); resp.StatusCode != 303 || loc != "/queue?removed="+result+"&source=orders" {
+			t.Fatalf("bad removal redirect %d %q", resp.StatusCode, loc)
+		}
+	}
+	_, page = a.get("/queue?live=queue")
+	requirePageText(t, page, `id="select-`+rows[3]+`"`, `id="select-`+other+`"`)
+	if h.auditActions()["event rejected"] != 2 || strings.Contains(page, `id="select-`+rows[1]+`"`) {
+		t.Fatal("bulk removal did not apply exactly once")
+	}
+}
+
+func mustRowID(t *testing.T, value string) int64 {
+	t.Helper()
+	id, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

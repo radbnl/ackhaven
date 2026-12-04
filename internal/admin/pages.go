@@ -74,6 +74,15 @@ func (s *Server) verificationIssue(src *source.Source) string {
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request, sess *session) {
 	ctx, now := r.Context(), s.o.Now()
+	if r.URL.Query().Get("live") == "capacity" {
+		capacity, err := s.queueCapacity(ctx, now.Unix(), "")
+		if err != nil {
+			s.fail(w, sess, err)
+			return
+		}
+		s.renderTemplate(w, http.StatusOK, "overview", "capacity-values", page{Data: map[string]any{"Capacity": capacity}})
+		return
+	}
 	stats, err := s.o.Store.Stats(ctx)
 	if err != nil {
 		s.fail(w, sess, err)
@@ -704,7 +713,7 @@ func (s *Server) eventReject(w http.ResponseWriter, r *http.Request, sess *sessi
 
 func (s *Server) queue(w http.ResponseWriter, r *http.Request, sess *session) {
 	name := r.URL.Query().Get("source")
-	events, err := s.o.Store.ListPending(r.Context(), name, 200)
+	events, err := s.o.Store.ListPending(r.Context(), name, queuePageSize)
 	if err != nil {
 		s.fail(w, sess, err)
 		return
@@ -725,8 +734,16 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request, sess *session) {
 		// Keep an emptied queue selected, including after a successful retry.
 		counts[name] = 0
 	}
-	s.render(w, http.StatusOK, "queue", page{Title: "Queue", Nav: "queue", CSRF: sess.csrf, Flash: flash(r),
-		Data: map[string]any{"Events": events, "Counts": counts, "Source": name, "Count": count, "Now": now, "Capacity": capacity, "Full": count > 200, "Targets": s.eventDestinations()}})
+	p := page{Title: "Queue", Nav: "queue", CSRF: sess.csrf, Flash: flash(r),
+		Data: map[string]any{"Events": events, "Counts": counts, "Source": name, "Count": count, "Now": now, "Capacity": capacity, "Full": count > queuePageSize, "Targets": s.eventDestinations()}}
+	if r.URL.Query().Get("live") == "queue" {
+		s.renderTemplate(w, http.StatusOK, "queue", "queue-update", p)
+		return
+	}
+	if n, err := strconv.Atoi(r.URL.Query().Get("removed")); err == nil && n >= 0 && n <= queuePageSize {
+		p.Flash = fmt.Sprintf("Pending deliveries removed: %d.", n)
+	}
+	s.render(w, http.StatusOK, "queue", p)
 }
 
 func (s *Server) queueRetry(w http.ResponseWriter, r *http.Request, sess *session) {

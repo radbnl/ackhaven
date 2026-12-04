@@ -66,6 +66,7 @@ var schema = []table{
 			{"event_type", "TEXT NOT NULL DEFAULT ''"},
 			{"endpoint_id", "INTEGER NOT NULL DEFAULT 0"},
 			{"receipt_id", "INTEGER"},
+			{"acknowledged_at", "INTEGER"},
 			{"last_duration_ms", "INTEGER NOT NULL DEFAULT 0"},
 		},
 		indexes: []string{

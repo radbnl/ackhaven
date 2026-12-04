@@ -14,10 +14,12 @@
 <div class="tile"><span>Size</span><strong>{{$ev.BodySize}} bytes</strong></div>
 </div>
 <div class="actions">
+{{if eq $ev.Status "rejected"}}<form method="post" action="/events/{{$ev.ID}}/acknowledge"><input type="hidden" name="csrf" value="{{$csrf}}">{{if $ev.AcknowledgedAt}}<input type="hidden" name="undo" value="1"><button class="quiet">Undo acknowledgement</button>{{else}}<button>Acknowledge rejection</button>{{end}}</form>{{end}}
 {{if and (not $filtered) .Destination}}<form method="post" action="/events/{{$ev.ID}}/replay"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Replay event</button></form>{{end}}
 {{if .Pending}}<form method="post" action="/events/{{$ev.ID}}/reject" data-confirm="Reject this pending event? It will no longer be delivered."><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Reject</button></form>{{end}}
 {{if .Hosts}}<a class="button quiet" href="#manual-send">Send manually</a>{{end}}
 </div>
+{{if eq $ev.Status "rejected"}}<p class="hint">{{if $ev.AcknowledgedAt}}Acknowledged {{time $ev.AcknowledgedAt}}. Excluded from statistics.{{else}}Acknowledging excludes this delivery from statistics and keeps it in Events.{{end}}</p>{{end}}
 </section>
 
 {{if .Result}}{{template "result" .Result}}{{end}}

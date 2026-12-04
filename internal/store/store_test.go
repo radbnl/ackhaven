@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func openTemp(t *testing.T) *Store {
@@ -234,5 +235,28 @@ func TestCleanupKeepsPendingAndRecent(t *testing.T) {
 	}
 	if audit, _ := st.ListAudit(ctx, 10); len(audit) != 1 || audit[0].Action != "nieuw" {
 		t.Errorf("audit log after cleanup: %+v", audit)
+	}
+}
+
+func TestEventStatsLocalMidnightAcrossClockChange(t *testing.T) {
+	st := openTemp(t)
+	loc, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 10, 24, 0, 0, 0, 0, loc)
+	ctx := context.Background()
+	for _, d := range []int{0, 1, 1, 2} {
+		stamp := start.AddDate(0, 0, d).Add(15 * time.Minute)
+		if _, err := st.w.ExecContext(ctx, `INSERT INTO events(source, event_id, received_at) VALUES ('shop',lower(hex(randomblob(8))),?)`, stamp.Unix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := st.EventStats(ctx, start, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[2].Day != "2026-10-24" || rows[2].Count != 1 || rows[1].Day != "2026-10-25" || rows[1].Count != 2 || rows[0].Day != "2026-10-26" || rows[0].Count != 1 {
+		t.Fatalf("unbalanced daily groups: %+v", rows)
 	}
 }

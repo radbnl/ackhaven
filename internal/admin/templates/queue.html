@@ -1,5 +1,7 @@
-{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$now := .Now}}
-<div class="toolbar">
+{{define "content"}}{{template "queue-toolbar" .}}{{template "capacity" .}}{{template "queue-rows" .}}{{end}}
+{{define "queue-update"}}{{template "queue-toolbar" .}}{{template "capacity-values" .}}{{template "queue-rows" .}}{{end}}
+{{define "queue-toolbar"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="toolbar" id="queue-toolbar" data-live-part>
 <form method="get" action="/queue" class="filter"><label>Source <select name="source">
 <option value="">All sources</option>{{range $name, $count := .Counts}}<option value="{{$name}}"{{if eq $name $.Data.Source}} selected{{end}}>{{$name}} ({{$count}})</option>{{end}}</select></label>
 <button>Filter</button></form>
@@ -7,7 +9,9 @@
 <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="source" value="{{.Source}}">
 <button>Retry {{.Count}} pending {{if eq .Count 1}}delivery{{else}}deliveries{{end}} for {{if .Source}}{{.Source}}{{else}}all sources{{end}}</button></form>{{end}}
 </div>
-{{template "capacity" $}}
+{{end}}{{end}}
+{{define "queue-rows"}}{{$csrf := .CSRF}}{{with .Data}}{{$now := .Now}}
+<div id="queue-rows" data-live-part>
 {{if .Capacity.Destinations}}
 <h2>Capacity by destination</h2>
 <div class="scroll"><table>
@@ -15,15 +19,18 @@
 {{range .Capacity.Destinations}}<tr><td>{{.Source}}</td><td>{{with index $.Data.Targets .Source .EndpointID}}{{.}}{{else}}Destination #{{.EndpointID}}{{end}}</td>
 <td>{{.Assigned}} / {{.Limit}}</td><td>{{.Active}}</td><td>{{.GlobalWait}}</td><td>{{.Retry}}</td><td>{{.Ready}}{{if .Ready}} · {{.ReadyReason}}{{end}}</td><td>{{time .Oldest}}</td></tr>{{end}}
 </table></div>{{end}}
-<h2>Pending deliveries</h2>
+<h2 id="pending-deliveries" tabindex="-1">Pending deliveries</h2>
+{{if .Events}}<form method="post" action="/queue/remove" id="remove-selected" class="actions">
+<input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="source" value="{{.Source}}">
+<button class="danger" id="remove-selection">Remove selected</button></form>{{end}}
 {{if .Full}}<p>Showing the first 200 pending events.</p>{{end}}
 <div class="scroll"><table>
-<tr><th>ID</th><th>Source</th><th>Destination</th><th>Queue state</th><th>Received</th><th>Attempts</th><th>Next attempt</th><th>Last error</th><th>Action</th></tr>
-{{range .Events}}<tr><td><a href="/events/{{.ID}}">{{.ID}}</a></td><td>{{.Source}}</td><td>{{$target := index $.Data.Targets .Source .EndpointID}}{{if $target}}{{$target}}{{else if .EndpointID}}Removed destination #{{.EndpointID}}{{else}}Primary destination (source removed){{end}}</td>
+<tr><th scope="col">{{if .Events}}<input type="checkbox" id="select-displayed" aria-label="Select all displayed deliveries" hidden>{{end}}</th><th>ID</th><th>Source</th><th>Destination</th><th>Queue state</th><th>Received</th><th>Attempts</th><th>Next attempt</th><th>Last error</th><th>Action</th></tr>
+{{range .Events}}<tr><td><input type="checkbox" form="remove-selected" name="delivery" value="{{.ID}}" id="select-{{.ID}}" aria-label="Select delivery #{{.ID}}"></td><td><a id="open-{{.ID}}" href="/events/{{.ID}}">{{.ID}}</a></td><td>{{.Source}}</td><td>{{$target := index $.Data.Targets .Source .EndpointID}}{{if $target}}{{$target}}{{else if .EndpointID}}Removed destination #{{.EndpointID}}{{else}}Primary destination (source removed){{end}}</td>
 <td>{{$.Data.Capacity.Reason .}}</td><td>{{time .ReceivedAt}}</td><td>{{.Attempts}}</td><td>{{if gt .NextAttemptAt $now}}{{time .NextAttemptAt}}{{else}}now{{end}}</td><td><pre>{{.LastError}}</pre></td>
 <td><form method="post" action="/events/{{.ID}}/reject?from=queue{{if $.Data.Source}}&amp;source={{$.Data.Source}}{{end}}">
-<input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Remove from queue</button>
+<input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger" id="remove-{{.ID}}">Remove from queue</button>
 </form></td></tr>
-{{else}}<tr><td colspan="9">No pending events.</td></tr>{{end}}
-</table></div>
+{{else}}<tr><td colspan="10">No pending events.</td></tr>{{end}}
+</table></div></div>
 {{end}}{{end}}

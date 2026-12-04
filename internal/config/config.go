@@ -35,6 +35,7 @@ type Config struct {
 	RelaySecret               string
 	MirrorSecret              string
 	AdminPasswordHash         string
+	StatsAPIToken             string
 	AlertURL                  string
 	AlertAfterSeconds         int
 	KeepDays                  int
@@ -168,6 +169,7 @@ func Parse(data []byte, getenv func(string) string) (*Config, error) {
 		RelaySecret:               f.RelaySecret,
 		MirrorSecret:              f.MirrorSecret,
 		AdminPasswordHash:         strings.TrimSpace(f.AdminPasswordHash),
+		StatsAPIToken:             strings.TrimSpace(getenv("STATS_API_TOKEN")),
 		AlertURL:                  strings.TrimSpace(f.AlertURL),
 		AlertAfterSeconds:         f.AlertAfterSeconds,
 		KeepDays:                  f.KeepDays,

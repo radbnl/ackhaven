@@ -34,8 +34,7 @@ func (s *Server) tiles(ctx context.Context, now time.Time, rows []overviewRow) t
 		}
 	}
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	_, offset := now.Zone()
-	if stats, err := s.o.Store.EventStats(ctx, midnight.Unix(), offset); err == nil {
+	if stats, err := s.o.Store.EventStats(ctx, midnight, 1); err == nil {
 		for _, st := range stats {
 			t.ReceivedToday += st.Count
 			switch st.Status {

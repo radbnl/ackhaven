@@ -1,5 +1,6 @@
 {{define "content"}}<section class="decision"><p class="warn">{{.Data.Question}}</p>
 <form method="post" action="{{.Data.Action}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm" value="1">
+{{with .Data.Selected}}<p>Delivery numbers: {{range $i, $id := .}}{{if $i}}, {{end}}#{{$id}}<input type="hidden" name="delivery" value="{{$id}}">{{end}}</p><input type="hidden" name="source" value="{{$.Data.Source}}">{{end}}
 <button class="danger">{{.Title}}</button> <a href="{{.Data.Back}}">Cancel</a>
 </form></section>{{end}}

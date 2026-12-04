@@ -6,7 +6,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/relay ./cmd/relay \
+RUN set -eu; \
+    find cmd internal go.mod go.sum -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > /tmp/relay-sources; \
+    build_id=$(sha256sum /tmp/relay-sources | cut -c1-10); \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X relay/internal/admin.buildID=$build_id" -o /out/relay ./cmd/relay \
  && mkdir -p /out/data /out/etc
 
 # Static binary, no shell, runs as uid 65532 (nonroot).

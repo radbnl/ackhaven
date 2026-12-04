@@ -145,15 +145,20 @@ func (s *Server) routes() {
 	s.auth("GET /events/{id}", s.eventDetail)
 	s.auth("POST /events/{id}/replay", s.eventReplay)
 	s.auth("POST /events/{id}/reject", s.eventReject)
+	s.auth("POST /events/{id}/acknowledge", s.eventAcknowledge)
 	if s.o.Debug != nil && s.o.Debug.Enabled() {
 		s.auth("POST /events/{id}/send", s.eventSend)
 	}
 	s.auth("GET /queue", s.queue)
+	s.auth("POST /queue/remove", s.queueRemoveSelected)
 	s.auth("POST /queue/retry", s.queueRetry)
 	s.auth("GET /test", s.testPage)
 	s.auth("POST /test/{id}", s.testRun)
 	s.auth("GET /mirror", s.mirrorPage)
 	s.auth("GET /stats", s.statsPage)
+	if s.o.Cfg.StatsAPIToken != "" {
+		s.mux.HandleFunc("GET /api/stats", s.statsAPI)
+	}
 	s.auth("GET /audit", s.auditPage)
 	s.auth("GET /help", func(w http.ResponseWriter, r *http.Request, sess *session) {
 		s.render(w, http.StatusOK, "help", page{Title: "Help", Nav: "help", CSRF: sess.csrf})
@@ -389,21 +394,27 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 
 // page is what every template gets.
 type page struct {
-	Viewer bool
-	Title  string
-	Nav    string
-	CSRF   string
-	Flash  string
-	Error  string
-	Bare   bool // no navigation (login)
-	Debug  bool
-	Data   any
+	Version, BuildID string
+	Viewer           bool
+	Title            string
+	Nav              string
+	CSRF             string
+	Flash            string
+	Error            string
+	Bare             bool // no navigation (login)
+	Debug            bool
+	Data             any
 }
 
 func (s *Server) render(w http.ResponseWriter, status int, name string, p page) {
 	p.Debug = s.o.Debug != nil && s.o.Debug.Enabled()
+	p.Version, p.BuildID = version, buildID
+	s.renderTemplate(w, status, name, "layout", p)
+}
+
+func (s *Server) renderTemplate(w http.ResponseWriter, status int, name, templateName string, p page) {
 	var buf bytes.Buffer
-	if err := s.pages[name].ExecuteTemplate(&buf, "layout", p); err != nil {
+	if err := s.pages[name].ExecuteTemplate(&buf, templateName, p); err != nil {
 		s.o.Log.Error("could not render page", "pagina", name, "error", err.Error())
 		http.Error(w, "The page could not be rendered.", http.StatusInternalServerError)
 		return

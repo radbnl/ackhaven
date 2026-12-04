@@ -11,7 +11,7 @@
 <thead><tr><th>Destination</th><th>Status</th><th class="num">Attempts</th><th>Last error</th><th>Delivery</th></tr></thead>
 <tbody>{{range .Deliveries}}<tr>
 <td>{{$target := index $.Targets .EndpointID}}{{if $target}}{{$target}}{{else if .EndpointID}}Removed destination #{{.EndpointID}}{{else}}Primary destination (source removed){{end}}</td>
-<td><span class="tag {{.Status}}">{{.Status}}</span></td><td class="num">{{.Attempts}}</td><td>{{or .LastError "—"}}</td>
+<td><span class="tag {{.Status}}">{{.Status}}</span>{{if .AcknowledgedAt}} <small>Acknowledged</small>{{end}}</td><td class="num">{{.Attempts}}</td><td>{{or .LastError "—"}}</td>
 <td><a href="/events/{{.ID}}" aria-label="Open delivery #{{.ID}}">#{{.ID}}</a></td>
 </tr>{{end}}</tbody></table></div>
 {{end}}{{end}}

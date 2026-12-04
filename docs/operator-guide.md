@@ -5,14 +5,45 @@ Use this guide to diagnose a delivery, size a queue, connect a receiver or manag
 ## Read the delivery status
 
 - In **Events**, click a webhook to see its received body, stored headers and all retained deliveries on one page. The arrow shows the same destinations inline. A status or error filter selects webhooks with a matching delivery. Open a delivery number to replay to that destination.
-- **Queue** shows the destination, next attempt and latest failure. Select **Remove from queue** and confirm to stop future retries for one delivery. A request already in progress can still finish. The rejected record remains in **Events** until retention removes it. By default, 400, 401, 403, 410 and 422 are final rejections. Other non-2xx statuses, including redirects, are retried. Set the final destination URL because redirects are not followed.
+- **Queue** shows the destination, next attempt and latest failure. Select **Remove from queue** for one delivery or tick rows and choose **Remove selected**. The header checkbox selects all displayed deliveries (up to 200). Confirm the delivery numbers to stop future retries for the selected rows still pending. A request already in progress can still finish. The rejected record remains in **Events** until retention removes it. By default, 400, 401, 403, 410 and 422 are final rejections. Other non-2xx statuses, including redirects, are retried. Set the final destination URL because redirects are not followed.
 - **Sources** controls allowed methods, sender verification, aliases and destinations. In queue mode each matching destination gets its own delivery row. Choose an event type from a header or JSON field and optionally filter routes, for example `orders.*`. Unmatched events are retained as rejected rows. Replay skips filtered rows and rows whose source or destination has been removed.
 - **Ordering** is strict within a destination at concurrency 1. Raising concurrency (up to 20) trades ordering for throughput. When you return to one worker, active parallel attempts finish before serial delivery resumes. Pausing holds queued deliveries. Disable a passthrough source to stop forwarding.
-- **Queue now** samples the workers and pending delivery rows when you open or refresh the page. **Waiting for endpoint slot** counts due deliveries behind a destination with all its configured slots assigned. **Waiting for global slot** counts assignments waiting for one of the relay’s eight shared slots. **Retry scheduled** counts deliveries with a future attempt time. **Held by queue** covers due deliveries behind an older retry, an unreachable destination, a paused source or a disabled route. Open **Queue** for destination totals and individual delivery states. Totals include rows beyond the first 200 listed.
-- **Overview** plots delivery volume and delay by receipt hour. **Statistics** adds destination response times. Select today for hourly bars, or 7 or 30 days for daily bars. Select a bar or focus it and use the arrow keys to inspect values. One request sent to two destinations contributes two delivery records. Timing charts use completed deliveries.
+- **Queue now** samples the workers and pending delivery rows every five seconds in a visible tab. Clear **Live (5 s)** to pause, or use **Refresh** to reload manually. Selections follow delivery numbers when new rows appear. **Waiting for endpoint slot** counts due deliveries behind a destination with all its configured slots assigned. **Waiting for global slot** counts assignments waiting for one of the relay’s eight shared slots. **Retry scheduled** counts deliveries with a future attempt time. **Held by queue** covers due deliveries behind an older retry, an unreachable destination, a paused source or a disabled route. Open **Queue** for destination totals and individual delivery states. Totals include rows beyond the first 200 listed.
+- **Overview** plots delivery volume and delay by receipt hour. **Statistics** adds destination response times. Select today for hourly bars, or 7 or 30 days for daily bars. Select a bar or focus it and use the arrow keys to inspect values. One request sent to two destinations contributes two delivery records. Timing charts use completed deliveries. On a rejected delivery, **Acknowledge rejection** excludes that row from counts, charts and the success rate. **Undo acknowledgement** includes it again. Replaying a delivery also clears its acknowledgement.
 - **Testing, mirroring and manual delivery** can make real HTTP requests. A queued test event has one delivery attempt. A mirror copies queue submissions to an additional destination for a limited time. Passthrough mirrors GET requests only. Mirrors omit common credential headers and the source’s verification header. Bodies, query strings and custom fields can still contain secrets or personal data. Use a separate `MIRROR_SECRET` and disable business side effects at the mirror. Manual sending is available only for exact hosts configured in `debug_allowed_hosts`. The audit log records administrative actions.
 
+## Read live statistics from a development machine
+
+Generate a separate token with `openssl rand -hex 32`. Put the value in **Stacks → your stack → Environment variables → STATS_API_TOKEN** and redeploy. For local Compose, put it in the private `.env` file. The API requires the admin listener. An empty token disables the route.
+
+Connect through your private network or forward the admin port with SSH. For a tunnel, leave this command running in a separate terminal, replacing `user@server` with your SSH destination.
+
+```sh
+ssh -N -L 127.0.0.1:18081:127.0.0.1:8081 user@server
+```
+
+Set `STATS_API_TOKEN` in the development tool’s local environment using your secret store. Run this with the tunnel open.
+
+```sh
+export ACKHAVEN_ADMIN_URL=http://127.0.0.1:18081
+curl -fsS -H "Authorization: Bearer $STATS_API_TOKEN" "$ACKHAVEN_ADMIN_URL/api/stats?days=7"
+```
+
+The token grants read access to aggregate statistics on the admin listener. The public Traefik route serves webhooks. Rotate the token by replacing it in both environments and redeploying the stack.
+
+| JSON field | Meaning |
+|---|---|
+| `sampled_at`, `period_start`, `days` | Server timestamp and reporting period in local calendar days. Use 1 (today), 7 (default) or 30. |
+| `version`, `build_id` | Application version and Docker source fingerprint, also shown in the admin header. Standalone Go builds can have an empty build ID. |
+| `totals`, `daily` | Delivery records by receipt date, newest day first. Includes attempts, average and maximum delivery delay (seconds) and destination response time (milliseconds). Acknowledged rejections are excluded. History is subject to `keep_days`. |
+| `hourly` | Included with `days=1`. Receipt counts and timing for each hour with activity today, newest first. `hour_unix` gives the start of the hour in Unix seconds. |
+| `queue` | Current pending count and oldest age, global slot usage, deliveries waiting for endpoint or global slots, scheduled retries, held and ready deliveries. Queue counts span all receipt dates. |
+
+A missing or incorrect bearer token returns `401`, an unsupported period returns `400`, and a disabled route returns `404`.
+
 ## When something is waiting
+
+**Stalled** appears on an enabled, unpaused source once its oldest pending delivery has waited at least `alert_after_seconds` (default 900 seconds). Retries continue on their normal schedule.
 
 | What you see | First check | What to do |
 |---|---|---|

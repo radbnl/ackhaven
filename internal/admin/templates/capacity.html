@@ -1,7 +1,13 @@
 {{define "capacity"}}
 <section class="capacity">
-<div class="cardhead"><h2>Queue now</h2><span class="hint">{{time .Data.Capacity.SampledAt}} · <a href="">Refresh</a>{{if and (not .Viewer) (ne .Nav "queue")}} · <a href="/queue">Inspect queue →</a>{{end}}</span></div>
-{{with .Data.Capacity}}
+<div class="cardhead"><h2>Queue now</h2><div class="actions">
+<label hidden data-live-control class="inline"><input type="checkbox" checked id="queue-live" data-live-url="{{if eq .Nav "queue"}}/queue?live=queue{{else}}/?live=capacity{{end}}" data-source="{{.Data.Source}}"> Live (5 s)</label>
+<a href="">Refresh</a>{{if and (not .Viewer) (ne .Nav "queue")}}<a href="/queue">Inspect queue →</a>{{end}}</div></div>
+<span role="status" id="live-status" class="hint"></span>
+{{template "capacity-values" .}}</section>
+{{end}}
+{{define "capacity-values"}}<div id="queue-capacity-values" data-live-part>{{with .Data.Capacity}}
+<small>Queue as of {{time .SampledAt}}</small>
 <dl class="capacity-counts">
 <div><dt>Global slots in use</dt><dd>{{.InUse}} / {{.Limit}}</dd></div>
 <div><dt>Waiting for endpoint slot</dt><dd>{{.EndpointWait}}</dd></div>
@@ -10,5 +16,5 @@
 <div><dt>Held by queue</dt><dd>{{.Held}}</dd></div>
 <div><dt>Ready to send</dt><dd>{{.Ready}}</dd></div>
 </dl>
-{{end}}</section>
+{{end}}</div>
 {{end}}

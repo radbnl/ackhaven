@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -23,24 +24,25 @@ const HeaderSingleAttempt = "x-relay-test"
 
 // Event is one stored webhook. Times are Unix seconds; 0 means "not set".
 type Event struct {
-	ID            int64
-	ReceiptID     int64 // shared by all retained deliveries of one incoming webhook
-	Source        string
-	EventID       string
-	ReceivedAt    int64
-	Method        string
-	Path          string            // raw sub-path: empty or starting with "/"
-	Query         string            // raw query without "?"
-	Headers       map[string]string // lower-case names
-	Body          []byte
-	BodySize      int64
-	Status        string
-	Attempts      int
-	NextAttemptAt int64
-	DeliveredAt   int64
-	LastError     string
-	EventType     string // read from the body or a header when the source says where; empty otherwise
-	EndpointID    int64  // 0: the main target of the source
+	ID             int64
+	ReceiptID      int64 // shared by all retained deliveries of one incoming webhook
+	Source         string
+	EventID        string
+	ReceivedAt     int64
+	Method         string
+	Path           string            // raw sub-path: empty or starting with "/"
+	Query          string            // raw query without "?"
+	Headers        map[string]string // lower-case names
+	Body           []byte
+	BodySize       int64
+	Status         string
+	Attempts       int
+	NextAttemptAt  int64
+	DeliveredAt    int64
+	AcknowledgedAt int64
+	LastError      string
+	EventType      string // read from the body or a header when the source says where; empty otherwise
+	EndpointID     int64  // 0: the main target of the source
 }
 
 const FilteredReason = "not forwarded: no destination accepts this event type"
@@ -62,7 +64,7 @@ const (
 const eventCols = `id, COALESCE(source, ''), COALESCE(event_id, ''), COALESCE(received_at, 0), COALESCE(method, ''),
 	COALESCE(path, ''), COALESCE(query, ''), COALESCE(headers, ''), COALESCE(status, 'pending'), COALESCE(attempts, 0),
 	COALESCE(next_attempt_at, 0), COALESCE(delivered_at, 0), COALESCE(last_error, ''),
-	COALESCE(length(CAST(body AS BLOB)), 0), COALESCE(event_type, ''), COALESCE(endpoint_id, 0), ` + receiptKey
+	COALESCE(length(CAST(body AS BLOB)), 0), COALESCE(event_type, ''), COALESCE(endpoint_id, 0), COALESCE(acknowledged_at, 0), ` + receiptKey
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -70,7 +72,7 @@ func scanEvent(row scanner, extra ...any) (*Event, error) {
 	var ev Event
 	var headers string
 	dest := []any{&ev.ID, &ev.Source, &ev.EventID, &ev.ReceivedAt, &ev.Method, &ev.Path, &ev.Query, &headers,
-		&ev.Status, &ev.Attempts, &ev.NextAttemptAt, &ev.DeliveredAt, &ev.LastError, &ev.BodySize, &ev.EventType, &ev.EndpointID, &ev.ReceiptID}
+		&ev.Status, &ev.Attempts, &ev.NextAttemptAt, &ev.DeliveredAt, &ev.LastError, &ev.BodySize, &ev.EventType, &ev.EndpointID, &ev.AcknowledgedAt, &ev.ReceiptID}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return nil, err
 	}
@@ -356,7 +358,7 @@ func (s *Store) Replay(ctx context.Context, f ReplayFilter, now int64, a Audit) 
 	var n int64
 	err := s.writeTx(ctx, func(tx *sql.Tx) error {
 		q := `UPDATE events SET status = 'pending', attempts = 0, next_attempt_at = ?, last_error = NULL,
-			delivered_at = NULL, locked_until = 0
+			delivered_at = NULL, acknowledged_at = NULL, locked_until = 0
 			WHERE EXISTS (
 				SELECT 1 FROM sources s WHERE s.name = events.source
 				AND (COALESCE(events.endpoint_id, 0) = 0 OR EXISTS (
@@ -420,11 +422,10 @@ type SourceStats struct {
 	OldestPendingAt int64
 }
 
-// Stats counts events per source and status. The grouping is answered from
-// the (source, status, id) index alone.
+// Stats omits acknowledged rejections from counts but preserves last receipt time.
 func (s *Store) Stats(ctx context.Context) (map[string]*SourceStats, error) {
 	rows, err := s.r.QueryContext(ctx,
-		`SELECT source, status, COUNT(*), MIN(id), MAX(id) FROM events GROUP BY source, status`)
+		`SELECT source, status, COUNT(*) FILTER (WHERE acknowledged_at IS NULL), MIN(id), MAX(id) FROM events GROUP BY source, status`)
 	if err != nil {
 		return nil, err
 	}
@@ -534,17 +535,37 @@ func (s *Store) PendingCounts(ctx context.Context) (map[string]int64, error) {
 	return counts, rows.Err()
 }
 
-// ListPending returns pending events in delivery order; source "" means all.
-func (s *Store) ListPending(ctx context.Context, source string, limit int) ([]*Event, error) {
-	q := `SELECT ` + eventCols + ` FROM events WHERE status = 'pending'`
+// PendingDelivery contains only the fields used by the queue monitor and CLI.
+type PendingDelivery struct {
+	ID, EndpointID, ReceivedAt, NextAttemptAt int64
+	Source, EventID, LastError                string
+	Attempts                                  int
+}
+
+func (s *Store) ListPending(ctx context.Context, source string, limit int) ([]PendingDelivery, error) {
+	q := `SELECT id, coalesce(source,''), coalesce(event_id,''), coalesce(endpoint_id,0),
+		coalesce(received_at,0), coalesce(attempts,0), coalesce(next_attempt_at,0), coalesce(last_error,'')
+		FROM events WHERE status = 'pending'`
 	var args []any
 	if source != "" {
 		q += ` AND source = ?`
 		args = append(args, source)
 	}
 	q += ` ORDER BY id LIMIT ?`
-	args = append(args, limit)
-	return s.queryEvents(ctx, q, args...)
+	rows, err := s.r.QueryContext(ctx, q, append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PendingDelivery
+	for rows.Next() {
+		var d PendingDelivery
+		if err := rows.Scan(&d.ID, &d.Source, &d.EventID, &d.EndpointID, &d.ReceivedAt, &d.Attempts, &d.NextAttemptAt, &d.LastError); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
@@ -637,7 +658,7 @@ func (s *Store) PendingAhead(ctx context.Context, source string, id int64) (int6
 // RejectedSince counts rejected events per source received at or after since.
 func (s *Store) RejectedSince(ctx context.Context, since int64) (map[string]int64, error) {
 	rows, err := s.r.QueryContext(ctx,
-		`SELECT source, COUNT(*) FROM events WHERE status = 'rejected' AND received_at >= ? GROUP BY source`, since)
+		`SELECT source, COUNT(*) FROM events WHERE status = 'rejected' AND acknowledged_at IS NULL AND received_at >= ? GROUP BY source`, since)
 	if err != nil {
 		return nil, err
 	}
@@ -719,16 +740,22 @@ type StatRow struct {
 	DurMax   int64
 }
 
-// EventStats groups the events received since `since` by local day, source
-// and status. offset is the local zone's offset from UTC in seconds.
-func (s *Store) EventStats(ctx context.Context, since int64, offset int) ([]StatRow, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT strftime('%Y-%m-%d', received_at + ?, 'unixepoch'), source, status, COUNT(*),
-		COALESCE(SUM(attempts), 0),
+// EventStats groups receipts by local calendar day, including 23- and 25-hour days.
+func (s *Store) EventStats(ctx context.Context, start time.Time, days int) ([]StatRow, error) {
+	bounds := make([]int64, days+1)
+	for i := range bounds {
+		bounds[i] = start.AddDate(0, 0, i).Unix()
+	}
+	boundaries, _ := json.Marshal(bounds)
+	rows, err := s.r.QueryContext(ctx, `WITH days AS (
+		SELECT value AS start_at, lead(value) OVER (ORDER BY key) AS end_at FROM json_each(?)
+	) SELECT days.start_at, source, status, COUNT(*), COALESCE(SUM(attempts), 0),
 		COALESCE(SUM(CASE WHEN status = 'delivered' AND delivered_at >= received_at THEN delivered_at - received_at END), 0),
 		COALESCE(MAX(CASE WHEN status = 'delivered' AND delivered_at >= received_at THEN delivered_at - received_at END), 0),
 		COALESCE(SUM(CASE WHEN status = 'delivered' THEN last_duration_ms END), 0),
 		COALESCE(MAX(CASE WHEN status = 'delivered' THEN last_duration_ms END), 0)
-		FROM events WHERE received_at >= ? GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2`, offset, since)
+		FROM days JOIN events ON received_at >= days.start_at AND received_at < days.end_at
+		WHERE acknowledged_at IS NULL GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2`, string(boundaries))
 	if err != nil {
 		return nil, err
 	}
@@ -736,11 +763,13 @@ func (s *Store) EventStats(ctx context.Context, since int64, offset int) ([]Stat
 	var out []StatRow
 	for rows.Next() {
 		var r StatRow
-		var day, source, status sql.NullString
+		var day int64
+		var source, status sql.NullString
 		if err := rows.Scan(&day, &source, &status, &r.Count, &r.Attempts, &r.DelaySum, &r.DelayMax, &r.DurSum, &r.DurMax); err != nil {
 			return nil, err
 		}
-		r.Day, r.Source, r.Status = day.String, source.String, status.String
+		r.Day = time.Unix(day, 0).In(start.Location()).Format(time.DateOnly)
+		r.Source, r.Status = source.String, status.String
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -757,7 +786,7 @@ func (s *Store) EventTypeStats(ctx context.Context, since int64) ([]TypeCount, e
 	rows, err := s.r.QueryContext(ctx, `SELECT COALESCE(event_type, ''), COUNT(*),
 		SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END)
-		FROM events WHERE received_at >= ? GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, since)
+		FROM events WHERE received_at >= ? AND acknowledged_at IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, since)
 	if err != nil {
 		return nil, err
 	}
@@ -796,15 +825,15 @@ func (s *Store) DuePending(ctx context.Context, source string, endpointID, now i
 
 // HourStat describes the events received in one hour.
 type HourStat struct {
-	Hour      int64 // start of the hour, Unix seconds
-	Received  int64
-	Delivered int64
-	Rejected  int64
-	Pending   int64
-	DelayAvg  int64 // seconds between receipt and delivery
-	DelayMax  int64
-	DurAvg    int64 // milliseconds the target took to answer
-	DurMax    int64
+	Hour      int64 `json:"hour_unix"` // start of the hour, Unix seconds
+	Received  int64 `json:"received"`
+	Delivered int64 `json:"delivered"`
+	Rejected  int64 `json:"rejected"`
+	Pending   int64 `json:"pending"`
+	DelayAvg  int64 `json:"avg_delay_seconds"`
+	DelayMax  int64 `json:"max_delay_seconds"`
+	DurAvg    int64 `json:"avg_response_ms"`
+	DurMax    int64 `json:"max_response_ms"`
 }
 
 // HourlyStats groups the events received since `since` per hour. A growing
@@ -817,7 +846,7 @@ func (s *Store) HourlyStats(ctx context.Context, since int64) ([]HourStat, error
 		COALESCE(MAX(CASE WHEN status = 'delivered' AND delivered_at >= received_at THEN delivered_at - received_at END), 0),
 		COALESCE(AVG(CASE WHEN status = 'delivered' THEN last_duration_ms END), 0),
 		COALESCE(MAX(CASE WHEN status = 'delivered' THEN last_duration_ms END), 0)
-		FROM events WHERE received_at >= ? GROUP BY 1 ORDER BY 1 DESC`, since)
+		FROM events WHERE received_at >= ? AND acknowledged_at IS NULL GROUP BY 1 ORDER BY 1 DESC`, since)
 	if err != nil {
 		return nil, err
 	}

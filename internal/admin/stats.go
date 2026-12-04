@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"sort"
 	"strconv"
@@ -65,20 +66,18 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		days = 7
 	}
 	now := s.o.Now()
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(days - 1))
-	_, offset := now.Zone()
-	rows, err := s.o.Store.EventStats(r.Context(), start.Unix(), offset)
+	stats, err := s.periodStats(r.Context(), now, days)
 	if err != nil {
 		s.fail(w, sess, err)
 		return
 	}
-	types, _ := s.o.Store.EventTypeStats(r.Context(), start.Unix())
+	types, _ := s.o.Store.EventTypeStats(r.Context(), stats.start.Unix())
 	if len(types) == 1 && types[0].Type == "" {
 		types = nil // no source reads an event type
 	}
 	hourStart := now.Truncate(time.Hour).Add(-23 * time.Hour)
 	if days == 1 {
-		hourStart = start
+		hourStart = stats.start
 	}
 	hourRows, err := s.o.Store.HourlyStats(r.Context(), hourStart.Unix())
 	if err != nil {
@@ -88,6 +87,58 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 	var hours []hourLine
 	for _, h := range hourRows {
 		hours = append(hours, hourLine{HourStat: h, Slow: h.DelayMax >= slowDelaySeconds})
+	}
+	viewer := sess.user.Role == store.RoleViewer
+	if viewer {
+		stats.bySource = nil
+		types = nil
+	}
+	period := strconv.Itoa(days) + " days · by receipt date"
+	buckets := dailyBuckets(stats.byDay)
+	if days == 1 {
+		period = "Today · by receipt hour"
+		buckets = hourlyBuckets(hourRows, stats.start, now)
+	}
+	capacity, err := s.queueCapacity(r.Context(), now.Unix(), "")
+	if err != nil {
+		s.fail(w, sess, err)
+		return
+	}
+	s.render(w, http.StatusOK, "stats", page{Viewer: viewer, Title: "Statistics", Nav: "stats", CSRF: sess.csrf, Data: map[string]any{
+		"Days": days, "Hours": hours, "Types": types, "Total": stats.total, "ByDay": stats.byDay, "BySource": stats.bySource, "KeepDays": s.o.Cfg.KeepDays,
+		"Capacity": capacity, "Volume": activityPlot(volumeMetric, period, buckets), "Delay": activityPlot(delayMetric, period, buckets), "Response": activityPlot(responseMetric, period, buckets),
+	}})
+}
+
+// slowDelaySeconds: from this delay between receipt and delivery an hour is
+// marked as delayed.
+const slowDelaySeconds = 30
+
+type hourLine struct {
+	store.HourStat
+	Slow bool
+}
+
+// AvgDur is the average time the target took to answer, in milliseconds.
+func (l statLine) AvgDur() int64 {
+	if l.Delivered == 0 {
+		return 0
+	}
+	return l.DurSum / l.Delivered
+}
+
+type periodStats struct {
+	start           time.Time
+	total           statLine
+	byDay, bySource []statLine
+}
+
+// periodStats supplies the same calendar days and delivery counts to the web UI and API.
+func (s *Server) periodStats(ctx context.Context, now time.Time, days int) (periodStats, error) {
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, 1-days)
+	rows, err := s.o.Store.EventStats(ctx, start, days)
+	if err != nil {
+		return periodStats{}, err
 	}
 	total := statLine{Label: "Total"}
 	byDay, bySource := map[string]*statLine{}, map[string]*statLine{}
@@ -115,41 +166,5 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, sess *session
 		sourceLines = append(sourceLines, *l)
 	}
 	sort.Slice(sourceLines, func(i, j int) bool { return sourceLines[i].Received > sourceLines[j].Received })
-	viewer := sess.user.Role == store.RoleViewer
-	if viewer {
-		sourceLines = nil
-		types = nil
-	}
-	period := strconv.Itoa(days) + " days · by receipt date"
-	buckets := dailyBuckets(dayLines)
-	if days == 1 {
-		period = "Today · by receipt hour"
-		buckets = hourlyBuckets(hourRows, start, now)
-	}
-	capacity, err := s.queueCapacity(r.Context(), now.Unix(), "")
-	if err != nil {
-		s.fail(w, sess, err)
-		return
-	}
-	s.render(w, http.StatusOK, "stats", page{Viewer: viewer, Title: "Statistics", Nav: "stats", CSRF: sess.csrf, Data: map[string]any{
-		"Days": days, "Hours": hours, "Types": types, "Total": total, "ByDay": dayLines, "BySource": sourceLines, "KeepDays": s.o.Cfg.KeepDays,
-		"Capacity": capacity, "Volume": activityPlot(volumeMetric, period, buckets), "Delay": activityPlot(delayMetric, period, buckets), "Response": activityPlot(responseMetric, period, buckets),
-	}})
-}
-
-// slowDelaySeconds: from this delay between receipt and delivery an hour is
-// marked as delayed.
-const slowDelaySeconds = 30
-
-type hourLine struct {
-	store.HourStat
-	Slow bool
-}
-
-// AvgDur is the average time the target took to answer, in milliseconds.
-func (l statLine) AvgDur() int64 {
-	if l.Delivered == 0 {
-		return 0
-	}
-	return l.DurSum / l.Delivered
+	return periodStats{start: start, total: total, byDay: dayLines, bySource: sourceLines}, nil
 }

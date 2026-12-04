@@ -10,7 +10,7 @@
 <body{{if .Bare}} class="bare"{{end}}>
 <a class="skip" href="#main-content">Skip to content</a>
 <header class="mast"><div class="mast-inner">
-<a class="wordmark" href="{{if .Bare}}/login{{else}}/{{end}}"><span aria-hidden="true">↳</span> Ackhaven</a>
+<a class="wordmark" href="{{if .Bare}}/login{{else}}/{{end}}"><span aria-hidden="true">↳</span> Ackhaven <small class="version">v{{.Version}}{{if .BuildID}}<small>build {{.BuildID}}</small>{{end}}</small></a>
 {{if not .Bare}}<nav aria-label="Deliveries"><a href="/"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview</a>
 {{if not .Viewer}}<a href="/events"{{if eq .Nav "events"}} aria-current="page"{{end}}>Events</a>
 <a href="/queue"{{if eq .Nav "queue"}} aria-current="page"{{end}}>Queue</a>
