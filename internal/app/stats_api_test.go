@@ -102,15 +102,27 @@ func TestAcknowledgementAffectsStatsAndReplay(t *testing.T) {
 		}
 	}
 	readStats(1)
+	listQuery := "source=" + slug + "&status=rejected"
+	listPath := "/events?" + listQuery
+	_, results := a.get(listPath)
+	requirePageText(t, results, `action="`+path+`/acknowledge"`, `name="list_query" value="source=`+slug+`&amp;status=rejected"`, "Acknowledge rejection")
 	for _, action := range []struct {
 		form url.Values
 		want int
-	}{{nil, 0}, {nil, 0}, {url.Values{"undo": {"1"}}, 1}, {nil, 0}} {
+	}{{url.Values{"list_query": {listQuery}}, 0}, {nil, 0}, {url.Values{"list_query": {listQuery}, "undo": {"1"}}, 1}, {nil, 0}} {
 		resp, _ := a.post(path+"/acknowledge", action.form)
-		if resp.StatusCode != 303 {
-			t.Fatal(resp.StatusCode)
+		back := path
+		if action.form.Has("list_query") {
+			back = fmt.Sprintf("%s#webhook-%d", listPath, row.ReceiptID)
+		}
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != back {
+			t.Fatalf("unexpected acknowledgement redirect: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 		}
 		readStats(action.want)
+		_, results = a.get(listPath)
+		if strings.Contains(results, "Undo acknowledgement") != (action.want == 0) {
+			t.Fatal("rejected list does not reflect acknowledgement")
+		}
 	}
 	if h.auditActions()["rejection acknowledged"] != 2 {
 		t.Fatal("duplicate acknowledgement audit entry")

@@ -203,6 +203,7 @@ label[data-live-control][hidden]{display:none}
 .event-progress{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;justify-content:flex-end}
 .event-group[open]{border-top:1px solid var(--line);border-radius:0 0 var(--radius) var(--radius);padding-bottom:.15rem}
 .event-info,.event-group .scroll,.event-group>p{margin:.6rem 1rem}
+.rejection-action{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .8rem;margin:0;padding:.6rem 1rem;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .event-group .scroll{box-shadow:none}
 @media(max-width:760px){
   .event-link{grid-template-columns:minmax(0,1fr);gap:.25rem}

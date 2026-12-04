@@ -82,5 +82,12 @@ func (s *Server) eventAcknowledge(w http.ResponseWriter, r *http.Request, sess *
 		s.fail(w, sess, err)
 		return
 	}
+	if r.PostForm.Has("list_query") {
+		filters, _ := url.ParseQuery(r.PostFormValue("list_query"))
+		filters.Set("status", store.StatusRejected)
+		back := url.URL{Path: "/events", RawQuery: filters.Encode(), Fragment: fmt.Sprintf("webhook-%d", ev.ReceiptID)}
+		http.Redirect(w, r, back.String(), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, fmt.Sprintf("/events/%d", id), http.StatusSeeOther)
 }

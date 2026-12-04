@@ -10,9 +10,10 @@
 </div></details>
 <button>Search</button> <a href="/events">Clear filters</a>
 </form>
+{{if eq .Status "rejected"}}<p class="hint">Acknowledge a rejection to exclude that delivery from the dashboard and statistics.</p>{{end}}
 <div class="event-list">
-{{range .Events}}
-<article class="event-row">
+{{range $group := .Events}}
+<article class="event-row" id="webhook-{{.ID}}">
 <a class="event-link" href="/events/webhook/{{.ID}}">
   <span class="event-title"><strong>{{.First.Source}}</strong><span>{{if .First.EventType}}{{.First.EventType}}{{else}}{{.First.Method}} {{or .First.Path "/"}}{{end}}</span></span>
   <span class="event-meta"><span>{{time .First.ReceivedAt}}</span><span class="event-id">{{or .SenderID (printf "#%d" .ID)}}</span></span>
@@ -23,6 +24,14 @@
 <div class="event-info"><a href="/events?source={{.First.Source}}">{{.First.Source}}</a>{{if .First.EventType}} · <a href="/events?type={{.First.EventType}}">{{.First.EventType}}</a>{{end}} · {{.First.Method}} {{or .First.Path "/"}}</div>
 {{template "delivery-table" .}}
 </details>
+{{if eq $.Data.Status "rejected"}}{{range .Deliveries}}{{if eq .Status "rejected"}}
+<form method="post" action="/events/{{.ID}}/acknowledge" class="rejection-action">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="list_query" value="{{$.Data.ListQuery}}">
+  <span><a href="/events/{{.ID}}">#{{.ID}}</a> · {{if .Filtered}}No matching destination{{else}}{{with index $group.Targets .EndpointID}}{{.}}{{else}}Destination #{{.EndpointID}}{{end}}{{end}}</span>
+  {{if .AcknowledgedAt}}<span class="tag">Acknowledged</span><input type="hidden" name="undo" value="1"><button class="quiet">Undo acknowledgement</button>{{else}}<button>Acknowledge rejection</button>{{end}}
+</form>
+{{end}}{{end}}{{end}}
 </article>
 {{else}}<p>No matching events.</p>{{end}}
 </div>

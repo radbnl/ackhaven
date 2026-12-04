@@ -98,7 +98,7 @@ For a sender that cannot authenticate, open **Sources → Manage → Sender veri
 
 **Overview** charts delivery volume and delay for the last 24 hourly buckets. **Statistics** also charts destination response times for today, 7 days or 30 days. Each bar groups delivery records by receipt time. Select a bar for its exact values.
 
-**Queue now** refreshes every five seconds while the page is visible. Open **Queue** for wait reasons and counts per destination. Select individual deliveries or all displayed rows, choose **Remove selected**, then confirm the delivery numbers. Each removed delivery appears as rejected in **Events**. Open a rejected delivery and choose **Acknowledge rejection** to exclude it from dashboard and API statistics. **Undo acknowledgement** includes it again.
+**Queue now** refreshes every five seconds while the page is visible. Open **Queue** for wait reasons and counts per destination. Select individual deliveries or all displayed rows, choose **Remove selected**, then confirm the delivery numbers. Each removed delivery appears as rejected in **Events**. Filter **Events** by **rejected** and choose **Acknowledge rejection** beside a delivery to exclude it from dashboard and API statistics. **Undo acknowledgement** includes it again.
 
 **Stats API.** Set a dedicated `STATS_API_TOKEN` in the Portainer stack environment and redeploy. Development tools can then read `GET /api/stats?days=7` on the private admin port (default `8081`) with a bearer token. The response includes delivery counts, daily totals, response times, current queue pressure and the version shown in the admin header. [Setup and curl example](docs/operator-guide.md#read-live-statistics-from-a-development-machine)
 

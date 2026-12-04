@@ -496,7 +496,7 @@ func (s *Server) eventList(w http.ResponseWriter, r *http.Request, sess *session
 		webhooks[i] = webhookView{&events[i], targets[events[i].First.Source]}
 	}
 	data := map[string]any{"Events": webhooks, "Sources": s.sourceNames(r.Context()), "Source": f.Source, "Status": status,
-		"From": q.Get("from"), "To": q.Get("to"), "Page": pageNo, "Q": f.Search, "InBody": f.InBody, "Type": f.Type}
+		"From": q.Get("from"), "To": q.Get("to"), "Page": pageNo, "Q": f.Search, "InBody": f.InBody, "Type": f.Type, "ListQuery": q.Encode()}
 	if pageNo > 1 {
 		data["Prev"] = link(pageNo - 1)
 	}
