@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"time"
@@ -374,9 +375,16 @@ func (m *Manager) attempt(w *worker, id int64, hold *int64) error {
 		return m.write(func(c context.Context) error { return m.o.Store.MarkRejected(c, id, number, msg, 0) })
 	}
 
+	var finishTiming func()
+	if ev.ReceivedAtMs != 0 && ev.FirstSentAtMs == 0 {
+		req, finishTiming = m.traceFirstSend(req, id)
+	}
 	started := time.Now()
 	resp, err := m.o.Client.Do(req)
 	duration := time.Since(started)
+	if finishTiming != nil {
+		finishTiming()
+	}
 	if err != nil {
 		if m.baseCtx.Err() != nil {
 			return nil // aborted by shutdown: not an attempt, the event stays pending
@@ -403,6 +411,31 @@ func (m *Manager) attempt(w *worker, id int64, hold *int64) error {
 		})
 	default:
 		return m.failed(lg, id, number, resp.StatusCode, statusError(resp.StatusCode, snippet), duration, single, hold)
+	}
+}
+
+// Record when the HTTP transport writes the request headers. Run the database
+// write off the transport goroutine, so it cannot delay the request body or
+// inflate the destination's measured response time.
+func (m *Manager) traceFirstSend(req *http.Request, id int64) (*http.Request, func()) {
+	var once sync.Once
+	done := make(chan struct{})
+	trace := &httptrace.ClientTrace{WroteHeaders: func() {
+		once.Do(func() {
+			at := m.o.Now().UnixMilli()
+			go func() {
+				defer close(done)
+				if err := m.write(func(ctx context.Context) error { return m.o.Store.RecordFirstSend(ctx, id, at) }); err != nil {
+					m.o.Log.Error("could not record first send time", "row_id", id, "error", err)
+				}
+			}()
+		})
+	}}
+	return req.WithContext(httptrace.WithClientTrace(req.Context(), trace)), func() {
+		// If connecting failed, no headers were written. Otherwise finish the
+		// write before releasing this delivery to a retry or shutting down.
+		once.Do(func() { close(done) })
+		<-done
 	}
 }
 

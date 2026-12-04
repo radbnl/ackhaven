@@ -144,6 +144,9 @@ func TestOpenUpgradesOlderEventsTable(t *testing.T) {
 	if ev.Method != "POST" || ev.Path != "/hook/x" || ev.Query != "a=1" || string(ev.Body) != "hallo" || ev.BodySize != 5 {
 		t.Errorf("legacy row decoded as %+v", ev)
 	}
+	if ev.ReceivedAtMs != 0 || ev.FirstSentAtMs != 0 {
+		t.Fatal("legacy event has an invented millisecond measurement")
+	}
 	if ev.Headers["content-type"] != "application/json" || ev.Headers["x-a"] != "b" {
 		t.Errorf("legacy row headers: %v", ev.Headers)
 	}

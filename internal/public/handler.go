@@ -171,6 +171,7 @@ type accepted struct {
 // path behind "/in/".
 func (h *Handler) receive(w http.ResponseWriter, r *http.Request, rest string) {
 	started := time.Now()
+	received := h.o.Now()
 	name, sub := rest, ""
 	if i := strings.IndexByte(rest, '/'); i >= 0 {
 		name, sub = rest[:i], rest[i:]
@@ -234,16 +235,16 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request, rest string) {
 		return
 	}
 
-	now := h.o.Now()
 	ev := &store.Event{
-		Source:     src.Name,
-		EventID:    eventID(r, src),
-		ReceivedAt: now.Unix(),
-		Method:     r.Method,
-		Path:       sub,
-		Query:      r.URL.RawQuery,
-		Headers:    storedHeaders(r, src),
-		Body:       body,
+		Source:       src.Name,
+		EventID:      eventID(r, src),
+		ReceivedAt:   received.Unix(),
+		ReceivedAtMs: received.UnixMilli(),
+		Method:       r.Method,
+		Path:         sub,
+		Query:        r.URL.RawQuery,
+		Headers:      storedHeaders(r, src),
+		Body:         body,
 	}
 	if ip := h.clientIP(r); ip != "" {
 		ev.Headers[forward.HeaderClientIP] = ip

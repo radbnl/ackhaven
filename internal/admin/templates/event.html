@@ -9,6 +9,7 @@
 {{if $filtered}}<p class="hint">No destination accepts this event type. The event has been retained.</p>{{else if $ev.LastError}}<p class="{{if eq $ev.Status "rejected"}}error{{else}}warn{{end}}"><strong>Last error:</strong></p><pre class="body short">{{$ev.LastError}}</pre>{{end}}
 <div class="tiles small">
 <div class="tile"><span>Received</span><strong>{{time $ev.ReceivedAt}}</strong></div>
+<div class="tile"><span>Time to first send</span><strong>{{firstSendDelay $ev}}</strong></div>
 <div class="tile"><span>{{if eq $ev.Status "pending"}}Next attempt{{else}}Delivered{{end}}</span><strong>{{if eq $ev.Status "pending"}}{{if gt $ev.NextAttemptAt .Now}}{{time $ev.NextAttemptAt}}{{else}}now{{end}}{{else}}{{time $ev.DeliveredAt}}{{end}}</strong></div>
 <div class="tile"><span>Attempts</span><strong>{{$ev.Attempts}}</strong></div>
 <div class="tile"><span>Size</span><strong>{{$ev.BodySize}} bytes</strong></div>

@@ -111,7 +111,8 @@ func (s *Store) EventGroup(ctx context.Context, id int64, bodyLimit int) (*Event
 func queryEventGroups(ctx context.Context, db eventReader, selection string, args ...any) ([]EventGroup, error) {
 	rows, err := db.QueryContext(ctx, `SELECT `+receiptKey+`, id, coalesce(source,''), coalesce(event_id,''),
 		coalesce(received_at,0), coalesce(event_type,''), coalesce(method,'POST'), coalesce(path,''),
-		coalesce(endpoint_id,0), coalesce(status,'pending'), coalesce(attempts,0), coalesce(last_error,''), coalesce(acknowledged_at,0)
+		coalesce(endpoint_id,0), coalesce(status,'pending'), coalesce(attempts,0), coalesce(last_error,''), coalesce(acknowledged_at,0),
+		coalesce(received_at_ms,0), coalesce(first_sent_at_ms,0)
 		FROM events WHERE `+selection+` ORDER BY `+receiptKey+` DESC, id ASC`, args...)
 	if err != nil {
 		return nil, err
@@ -121,7 +122,7 @@ func queryEventGroups(ctx context.Context, db eventReader, selection string, arg
 	for rows.Next() {
 		var ev Event
 		if err := rows.Scan(&ev.ReceiptID, &ev.ID, &ev.Source, &ev.EventID, &ev.ReceivedAt, &ev.EventType, &ev.Method, &ev.Path,
-			&ev.EndpointID, &ev.Status, &ev.Attempts, &ev.LastError, &ev.AcknowledgedAt); err != nil {
+			&ev.EndpointID, &ev.Status, &ev.Attempts, &ev.LastError, &ev.AcknowledgedAt, &ev.ReceivedAtMs, &ev.FirstSentAtMs); err != nil {
 			return nil, err
 		}
 		ev.normalizeRequest()

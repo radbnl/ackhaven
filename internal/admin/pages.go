@@ -780,8 +780,9 @@ func (s *Server) testRun(w http.ResponseWriter, r *http.Request, sess *session) 
 		return
 	}
 	ctx := r.Context()
+	received := s.o.Now()
 	ev := &store.Event{
-		Source: src.Name, EventID: "test-" + randomToken()[:16], ReceivedAt: s.o.Now().Unix(), Method: http.MethodPost,
+		Source: src.Name, EventID: "test-" + randomToken()[:16], ReceivedAt: received.Unix(), ReceivedAtMs: received.UnixMilli(), Method: http.MethodPost,
 		Headers: map[string]string{"content-type": "application/json", store.HeaderSingleAttempt: "1"},
 		Body:    []byte(`{"relay_test": true}`),
 	}

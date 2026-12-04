@@ -52,6 +52,8 @@ var schema = []table{
 			{"source", "TEXT NOT NULL DEFAULT ''"},
 			{"event_id", "TEXT NOT NULL DEFAULT ''"},
 			{"received_at", "INTEGER NOT NULL DEFAULT 0"},
+			{"received_at_ms", "INTEGER"},
+			{"first_sent_at_ms", "INTEGER"},
 			{"method", "TEXT NOT NULL DEFAULT 'POST'"},
 			{"path", "TEXT NOT NULL DEFAULT ''"},
 			{"query", "TEXT NOT NULL DEFAULT ''"},

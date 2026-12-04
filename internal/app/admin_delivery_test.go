@@ -23,6 +23,63 @@ func requirePageText(t *testing.T, page string, fragments ...string) {
 	}
 }
 
+func TestFirstSendTimingPerDestination(t *testing.T) {
+	h := start(t, withAdmin())
+	primary, archive := newPortal(t), newPortal(t)
+	primary.Block()
+	archive.Block()
+	defer primary.Release()
+	defer archive.Release()
+	primary.Respond(func(n int, _ recorded) reply {
+		if n == 2 {
+			return reply{Status: http.StatusServiceUnavailable}
+		}
+		return reply{Status: http.StatusOK}
+	})
+	src := h.addSource(source.Input{Name: "orders", Target: primary.URL()})
+	h.post("/in/orders", nil, []byte("holds primary slot"))
+	primary.WaitFor(1)
+	fields, err := h.app.Sources().AddEndpoint(context.Background(), src.ID, "archive", archive.URL(), "", source.Actor{})
+	if err != nil || len(fields) != 0 {
+		t.Fatal(fields, err)
+	}
+	h.clock.Advance(875 * time.Millisecond)
+	ack := h.post("/in/orders", nil, []byte("two destinations"))
+	row := h.event("orders", ack.EventID)
+	single := fmt.Sprintf("/events/%d", row.ID)
+	group := fmt.Sprintf("/events/webhook/%d", row.ReceiptID)
+	a := h.loggedIn()
+	archive.WaitFor(1)
+	// Archive has the request but has not replied. Primary is still queued.
+	eventually(t, "independent send times while both rows are pending", func() bool {
+		_, page := a.get(group)
+		return strings.Contains(page, ">0 ms</td>") && strings.Contains(page, ">Awaiting first send</td>")
+	})
+	h.clock.Advance(137 * time.Millisecond) // crosses a whole-second boundary
+	primary.Release()
+	archive.Release()
+	h.waitAttempts("orders", ack.EventID, 1)
+	check := func() {
+		t.Helper()
+		_, detail := a.get(single)
+		requirePageText(t, detail, "Time to first send</span><strong>137 ms</strong>")
+		_, webhook := a.get(group)
+		requirePageText(t, webhook, ">0 ms</td>", ">137 ms</td>")
+	}
+	check()
+	h.clock.Advance(2 * time.Minute)
+	h.waitStatus("orders", ack.EventID, store.StatusDelivered)
+	h.restart()
+	a = h.loggedIn()
+	check()
+	if resp, _ := a.post(single+"/replay", url.Values{"confirm": {"1"}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("replay returned %d", resp.StatusCode)
+	}
+	primary.WaitFor(4)
+	h.waitStatus("orders", ack.EventID, store.StatusDelivered)
+	check()
+}
+
 func TestQueueRemovesOnlyTheConfirmedDelivery(t *testing.T) {
 	h := start(t, withAdmin())
 	receiver := newPortal(t)

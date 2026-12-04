@@ -469,6 +469,20 @@ var flashes = map[string]string{
 func flash(r *http.Request) string { return flashes[r.URL.Query().Get("ok")] }
 
 var funcs = template.FuncMap{
+	"firstSendDelay": func(ev *store.Event) string {
+		switch {
+		case ev.Filtered():
+			return "Not forwarded"
+		case ev.ReceivedAtMs == 0:
+			return "Not recorded"
+		case ev.FirstSentAtMs == 0 && ev.Status == store.StatusPending:
+			return "Awaiting first send"
+		case ev.FirstSentAtMs < ev.ReceivedAtMs:
+			return "Not recorded"
+		default:
+			return strconv.FormatInt(ev.FirstSentAtMs-ev.ReceivedAtMs, 10) + " ms"
+		}
+	},
 	"decimal": func(value *float64) string {
 		if value == nil {
 			return "–"

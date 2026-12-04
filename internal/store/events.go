@@ -22,13 +22,15 @@ const (
 // the public listener never stores X-Relay-* headers.
 const HeaderSingleAttempt = "x-relay-test"
 
-// Event is one stored webhook. Times are Unix seconds; 0 means "not set".
+// Event is one stored webhook. Timestamps are Unix seconds unless suffixed Ms.
 type Event struct {
 	ID             int64
 	ReceiptID      int64 // shared by all retained deliveries of one incoming webhook
 	Source         string
 	EventID        string
 	ReceivedAt     int64
+	ReceivedAtMs   int64 // precise receipt time for new events
+	FirstSentAtMs  int64 // first outbound request headers written for this destination
 	Method         string
 	Path           string            // raw sub-path: empty or starting with "/"
 	Query          string            // raw query without "?"
@@ -64,7 +66,8 @@ const (
 const eventCols = `id, COALESCE(source, ''), COALESCE(event_id, ''), COALESCE(received_at, 0), COALESCE(method, ''),
 	COALESCE(path, ''), COALESCE(query, ''), COALESCE(headers, ''), COALESCE(status, 'pending'), COALESCE(attempts, 0),
 	COALESCE(next_attempt_at, 0), COALESCE(delivered_at, 0), COALESCE(last_error, ''),
-	COALESCE(length(CAST(body AS BLOB)), 0), COALESCE(event_type, ''), COALESCE(endpoint_id, 0), COALESCE(acknowledged_at, 0), ` + receiptKey
+	COALESCE(length(CAST(body AS BLOB)), 0), COALESCE(event_type, ''), COALESCE(endpoint_id, 0), COALESCE(acknowledged_at, 0),
+	COALESCE(received_at_ms, 0), COALESCE(first_sent_at_ms, 0), ` + receiptKey
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -72,7 +75,8 @@ func scanEvent(row scanner, extra ...any) (*Event, error) {
 	var ev Event
 	var headers string
 	dest := []any{&ev.ID, &ev.Source, &ev.EventID, &ev.ReceivedAt, &ev.Method, &ev.Path, &ev.Query, &headers,
-		&ev.Status, &ev.Attempts, &ev.NextAttemptAt, &ev.DeliveredAt, &ev.LastError, &ev.BodySize, &ev.EventType, &ev.EndpointID, &ev.AcknowledgedAt, &ev.ReceiptID}
+		&ev.Status, &ev.Attempts, &ev.NextAttemptAt, &ev.DeliveredAt, &ev.LastError, &ev.BodySize, &ev.EventType, &ev.EndpointID, &ev.AcknowledgedAt,
+		&ev.ReceivedAtMs, &ev.FirstSentAtMs, &ev.ReceiptID}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return nil, err
 	}
@@ -220,13 +224,13 @@ func insertEvent(ctx context.Context, x execer, sourceID int64, ev *Event, recei
 	}
 	res, err := x.ExecContext(ctx, `INSERT INTO events
 		(source, event_id, received_at, method, path, query, headers, body, status, attempts, next_attempt_at,
-		 locked_until, last_error, event_type, endpoint_id, receipt_id)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, NULLIF(?, 0)
+		 locked_until, last_error, event_type, endpoint_id, receipt_id, received_at_ms)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, NULLIF(?, 0), NULLIF(?, 0)
 		WHERE EXISTS (SELECT 1 FROM sources WHERE id = ? AND name = ? AND enabled = 1)
 		AND (? = 0 OR EXISTS (SELECT 1 FROM endpoints WHERE id = ? AND source_id = ? AND enabled = 1))
 		ON CONFLICT(source, event_id, endpoint_id) DO NOTHING`,
 		ev.Source, ev.EventID, ev.ReceivedAt, ev.Method, ev.Path, ev.Query, headers, body, status, ev.ReceivedAt,
-		lastError, ev.EventType, ev.EndpointID, receiptID, sourceID, ev.Source, ev.EndpointID, ev.EndpointID, sourceID)
+		lastError, ev.EventType, ev.EndpointID, receiptID, ev.ReceivedAtMs, sourceID, ev.Source, ev.EndpointID, ev.EndpointID, sourceID)
 	if err != nil {
 		return 0, err
 	}
@@ -296,6 +300,13 @@ func (s *Store) HeadPending(ctx context.Context, source string, endpointID int64
 		return 0, 0, false, err
 	}
 	return id, dueAt, true, nil
+}
+
+// RecordFirstSend keeps the original dispatch time across retries and replays,
+// even if an operator has changed the status while the request was in flight.
+func (s *Store) RecordFirstSend(ctx context.Context, id, atMs int64) error {
+	_, err := s.w.ExecContext(ctx, `UPDATE events SET first_sent_at_ms = ? WHERE id = ? AND first_sent_at_ms IS NULL`, atMs, id)
+	return err
 }
 
 // The three outcome updates only touch a row that is still pending, so an
